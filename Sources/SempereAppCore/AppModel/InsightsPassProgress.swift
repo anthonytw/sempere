@@ -4,24 +4,46 @@ import Foundation
 /// began), the time it has run and an estimate of the time left. Pure value, with the clock passed in, so the math is tested
 /// without a device; the view only draws it.
 public struct InsightsPassProgress: Equatable, Sendable {
-    /// Notes the pass set out to process.
-    public let total: Int
+    /// Notes the pass set out to process, less those the model turned out to refuse by language (`skip`): they stay for a
+    /// device whose model can write them, and the bar must still reach its end.
+    public var total: Int { max(done, planned - skipped) }
+    private let planned: Int
+    private var skipped = 0
     /// Notes processed so far; never more than `total`.
     public private(set) var done = 0
     /// When the pass began.
     public let started: Date
+    /// Notes that already had a summary when the pass began, and every note the Status section counts (notes with text).
+    /// The screen says "Notes: <before + done> of <population>", the same two numbers as Status > Processed, so the
+    /// counts cannot disagree; `total` and `done` stay the pass's own work (the bar and the time left).
+    public let before: Int
+    public let population: Int
 
     /// The estimate waits for this many notes: fewer say too little about the rate.
     public static let notesBeforeEstimate = 3
 
-    public init(total: Int, started: Date) {
-        self.total = max(0, total)
+    public init(total: Int, started: Date, before: Int = 0, population: Int? = nil) {
+        self.planned = max(0, total)
         self.started = started
+        self.before = max(0, before)
+        self.population = max(population ?? self.planned, self.before + self.planned)
     }
+
+    /// Notes with a summary now: the ones from before the pass plus this pass's.
+    public var shownDone: Int { before + done }
+    /// Notes the screen counts: all notes with text (never less than what is done or to do).
+    public var shownTotal: Int { population }
 
     /// `count` more notes are processed (never past `total`, never backwards).
     public mutating func advance(by count: Int) {
-        done = min(total, done + max(0, count))
+        done = min(planned - skipped, done + max(0, count))
+    }
+
+    /// `count` notes of the pass are left to other devices (the model refused their language mid-pass): the pass's total
+    /// shrinks by that many, so the bar finishes. The count is the whole pass's so far (the latest run's report counts them
+    /// again each run), never more than the notes not yet done.
+    public mutating func skip(_ count: Int) {
+        skipped = max(skipped, min(max(0, count), planned - done))
     }
 
     /// Done over total, 0...1 (0 when there is nothing to process).

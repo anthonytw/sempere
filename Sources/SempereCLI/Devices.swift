@@ -99,7 +99,7 @@ struct DeviceCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "device",
         abstract: "Join this machine to a vault: generate its device key, then confirm the home device's reply.",
-        subcommands: [DeviceInit.self, DeviceConfirm.self]
+        subcommands: [DeviceInit.self, DeviceConfirm.self, DeviceLeave.self]
     )
 }
 
@@ -208,6 +208,45 @@ struct DeviceConfirm: ParsableCommand {
     private struct Out: Encodable { var device: String; var root: String }
 }
 
+struct DeviceLeave: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "leave",
+        abstract: "Tell the home device this machine is leaving the vault (writes a signed notice into joins/).",
+        discussion: """
+            Run it before deleting the vault folder (and sync it to where the home device sees it). The notice is \
+            signed with this machine's device key; home lists the device as "left", and removes it with `sempere \
+            devices remove`, or replaces it when this machine joins again (`sempere devices approve --replace`). \
+            Nothing is removed here, and nothing changes if home never sees the notice. The home device cannot \
+            leave: hand the role over first.
+            """
+    )
+
+    @OptionGroup var access: AccessOptions
+    @OptionGroup var output: OutputOptions
+
+    func run() throws {
+        let url = try access.vaultURL()
+        let locked = try Vault.open(at: url)
+        guard let device = try CLIDeviceKeyFiles.load(vaultId: locked.vaultId, passphraseEnv: access.passphraseEnv) else {
+            throw CLIError.failure("this machine has no device key for the vault")
+        }
+        let notice: JoinRequest
+        let lock = EpochTargets.store(of: url, vaultId: locked.vaultId)?.writeLock(for: locked.vaultId)
+        do { notice = try Vault.writeLeaveNotice(at: url, device: device, lock: lock) } catch VaultError.deviceNotFound {
+            throw CLIError.failure("this machine's key is not on the vault's device list: nothing to leave")
+        } catch VaultError.notHome(let why) {
+            throw CLIError.failure(why)
+        }
+        if output.json {
+            try output.emitJSON(Out(device: device.id, notice: "\(Vault.joinsName)/\(notice.fileName)"))
+        } else {
+            output.info("Left: \(Vault.joinsName)/\(notice.fileName). Sync the vault so the home device sees it.")
+        }
+    }
+
+    private struct Out: Encodable { var device: String; var notice: String }
+}
+
 // MARK: - devices list / approve / rename (home)
 
 struct DevicesCommand: ParsableCommand {
@@ -233,9 +272,11 @@ struct DevicesList: ParsableCommand {
         let vault = try access.openVault(.ifPossible)
         let m = vault.manifest
         let this = vault.deviceFingerprint
+        let left = Set(vault.leftDevices().map(\.fingerprint))
         let devices = m.devices.map { e -> Row in
             Row(device: DeviceOutput(e, in: m), thisDevice: e.fingerprint == this,
-                lastSynced: e.id.flatMap { vault.lastSynced(device: $0) }.map { RFC3339.string($0) })
+                lastSynced: e.id.flatMap { vault.lastSynced(device: $0) }.map { RFC3339.string($0) },
+                left: left.contains(e.fingerprint))
         }
         let requests = vault.joinRequests().map { f in
             Request(file: "\(Vault.joinsName)/\(f.name)", id: f.request.map { String(Hex.encode($0.fingerprint).prefix(8)) },
@@ -256,6 +297,7 @@ struct DevicesList: ParsableCommand {
             var notes: [String] = []
             if d.device.home { notes.append("manages devices") }
             if d.thisDevice { notes.append("this device") }
+            if d.left { notes.append("left: remove it") }
             let synced = d.lastSynced.flatMap { RFC3339.parse($0) }.map { EpochTargets.ago($0) } ?? (vault.canRead ? "unknown" : "")
             rows.append([d.device.id, d.device.kind, d.device.name, d.device.added, d.device.addedBy, synced,
                          notes.joined(separator: ", ")])
@@ -276,6 +318,8 @@ struct DevicesList: ParsableCommand {
         var thisDevice: Bool
         /// When the device last completed a two-way sync (its own summaries file, design §5.5); needs the key.
         var lastSynced: String?
+        /// The device sent home a signed notice that it left (`sempere device leave`, or the app's delete).
+        var left: Bool
     }
 
     struct Request: Encodable {
@@ -328,6 +372,10 @@ struct DevicesApprove: ParsableCommand {
                                             valueName: "text"))
     var qr: String?
 
+    @Option(name: .long, help: ArgumentHelp("Remove this listed device in the same step (a device joining again). Repeatable. "
+        + "A device that signed that it left, with the same name and kind, goes without it.", valueName: "id"))
+    var replace: [String] = []
+
     @OptionGroup var output: OutputOptions
 
     func validate() throws {
@@ -351,17 +399,27 @@ struct DevicesApprove: ParsableCommand {
                 : "no join request in \(Vault.joinsName)/ matches that code: check it, or the request was "
                     + "replaced on the way (it is refused)")
         }
+        // A device joining again: the old entries go first (one epoch change), then the new one is approved into the new
+        // epoch. Only ones that signed they left, or that the owner named: a name proves nothing (docs/cli.md).
+        let old = vault.replacedDevices(by: request, named: replace)
+        if !old.isEmpty { try vault.removeDevices(old) }
+        let alike = vault.listedDevices(like: request).compactMap(\.id)
         let reply = try vault.approveDevice(request)
         let id = String(Hex.encode(request.fingerprint).prefix(8))
         if output.json {
-            try output.emitJSON(Out(device: id, name: DeviceName.display(request.name), reply: reply))
+            try output.emitJSON(Out(device: id, name: DeviceName.display(request.name), reply: reply, replaced: old))
         } else {
+            if !old.isEmpty { output.info("Removed the old entry \(old.joined(separator: ", ")).") }
+            if !alike.isEmpty {
+                output.info("Note: \(alike.joined(separator: ", ")) is also listed under this name and kind. If it is the same "
+                    + "device, remove it: sempere devices remove \(alike[0]).")
+            }
             output.info("Approved \(DeviceName.display(request.name)) (\(id)).")
             print("On the new device, type these six words: \(reply.joined(separator: " "))")
         }
     }
 
-    private struct Out: Encodable { var device: String; var name: String; var reply: [String] }
+    private struct Out: Encodable { var device: String; var name: String; var reply: [String]; var replaced: [String] }
 }
 
 struct DevicesDecline: ParsableCommand {

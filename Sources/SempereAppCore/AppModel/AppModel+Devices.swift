@@ -36,9 +36,13 @@ public struct DeviceRow: Identifiable, Equatable, Sendable {
     public var isThisDevice: Bool
     /// When it last completed a two-way sync (its own summaries file), nil when unknown.
     public var lastSynced: Date?
+    /// It sent home a signed notice that it left (it deleted the vault from its device): home removes it, or replaces it
+    /// when the same device joins again.
+    public var hasLeft = false
 
     public init(id: String, fingerprint: Data, name: String, kind: String, added: Date?, addedBy: AddedBy, isHome: Bool,
-                isThisDevice: Bool, lastSynced: Date?) {
+                isThisDevice: Bool, lastSynced: Date?, hasLeft: Bool = false) {
+        self.hasLeft = hasLeft
         self.id = id
         self.fingerprint = fingerprint
         self.name = name
@@ -193,6 +197,7 @@ extension AppModelCore {
     nonisolated static func deviceListSnapshot(_ vault: Vault, now: Date = Date()) -> DeviceListSnapshot {
         let m = vault.manifest
         let this = vault.deviceFingerprint
+        let left = Set(vault.leftDevices().map(\.fingerprint))
         let rows = m.devices.map { e -> DeviceRow in
             let addedBy: DeviceRow.AddedBy
             switch e.addedBy {
@@ -204,7 +209,8 @@ extension AppModelCore {
             return DeviceRow(id: e.id ?? "", fingerprint: e.fingerprint, name: DeviceName.display(e.name), kind: e.kind ?? "",
                              added: RFC3339.parse(e.added), addedBy: addedBy, isHome: e.fingerprint == m.home,
                              isThisDevice: e.fingerprint == this,
-                             lastSynced: e.id.flatMap { vault.lastSynced(device: $0, now: now) })
+                             lastSynced: e.id.flatMap { vault.lastSynced(device: $0, now: now) },
+                             hasLeft: left.contains(e.fingerprint))
         }
         return DeviceListSnapshot(
             devices: rows, recoveryAdded: m.recoveryEntry.flatMap { RFC3339.parse($0.added) },

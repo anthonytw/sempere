@@ -27,6 +27,19 @@ struct InsightsPassProgressTests {
         #expect(p.elapsed(at: start.addingTimeInterval(42)) == 42)
     }
 
+    @Test func notesTheModelRefusesShrinkTheTotalSoTheBarFinishes() {
+        var p = InsightsPassProgress(total: 10, started: start)
+        p.advance(by: 6)
+        p.skip(3)
+        #expect(p.total == 7 && p.done == 6)
+        p.advance(by: 1)
+        #expect(p.done == 7 && p.fraction == 1)
+        p.skip(3) // the next run counts the same three again: no further shrink
+        #expect(p.total == 7)
+        p.skip(99) // never below what is done
+        #expect(p.total == 7 && p.fraction == 1)
+    }
+
     @Test func theCountNeverPassesTheTotalOrGoesBack() {
         var p = InsightsPassProgress(total: 5, started: start)
         p.advance(by: 4)

@@ -53,7 +53,7 @@ public struct InsightsReader: Sendable {
     /// The note's insights: `current` (its text's hash), `stale` (an older text or model), `missing` or `deleted`.
     public func show(_ note: InsightsNoteInput, reader: GenerationIdentity? = nil) -> Shown {
         let best = snapshot.bestGen(for: note.id, hash: note.hash, language: settings.language)
-        let staleModel = best.map { b in reader.map { !b.gen.identity.isCurrent(for: $0) } ?? false } ?? false
+        let staleModel = best.map { b in reader.map { b.gen.identity.isOlder(than: $0) } ?? false } ?? false
         let state = note.deleted ? "deleted" : best == nil ? "missing" : (best?.current == true && !staleModel ? "current" : "stale")
         let emb = snapshot.emb(for: note.id, key: snapshot.bestMap(rev: nil)?.map.key, hash: note.hash)?.emb
         return Shown(note: note.id.uuidString.lowercased(), title: note.title, state: state, summary: best?.gen.summary,
@@ -280,6 +280,8 @@ public struct InsightsReader: Sendable {
         public var processed: Int
         public var stale: Int
         public var missing: Int
+        /// Live notes with no text (blank, or not read yet): not in `notes`, never summarized, never in the map.
+        public var withoutText: Int
         /// Devices that can embed and build the map (they support the pin), sorted.
         public var capableDevices: [String]
         public var language: String
@@ -336,13 +338,15 @@ public struct InsightsReader: Sendable {
                                 supportsPin: pin.map { p in r.map { ($0.supported[language] ?? []).contains(p) } ?? false },
                                 compatibility: r?.compatibility == "workDevice" ? MapCompatibility.compatible.rawValue : r?.compatibility)
         }
+        let liveIDs = Set(inputs.filter { !$0.deleted }.map(\.id))
         let mapStatus = sharedMap(language: language).map { best in
             let m = best.map
             return MapStatus(device: best.device.rawValue, written: Date(timeIntervalSince1970: Double(m.written) / 1000), key: m.key?.description ?? "",
-                      notes: m.built?.notes ?? m.layout.count, clusters: m.clusters.filter { $0.level == 0 }.count)
+                      notes: m.layout.keys.filter { UUID(uuidString: $0).map(liveIDs.contains) ?? false }.count, clusters: m.clusters.filter { $0.level == 0 }.count)
         }
         return Status(enabled: settings.enabled, notes: live.count, processed: processed, stale: stale,
                       missing: live.count - processed - stale,
+                      withoutText: inputs.filter { !$0.deleted && $0.text.isEmpty }.count,
                       capableDevices: CapableDevices.list(snapshot: snapshot, listed: listed, language: language, pin: pin).map(\.rawValue),
                       language: language, pin: pin,
                       upgradeOffer: offer, leftOutByUpgrade: offer.map { EmbeddingPin.leftOut(recent, language: language, revision: $0).map(\.rawValue) } ?? [],

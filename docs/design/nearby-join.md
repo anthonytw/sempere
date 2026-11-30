@@ -109,9 +109,29 @@ sequenceDiagram
 | A passive listener nearby | See that the service runs and the host that advertises it (N9); during a join, the request in the clear (the device's name, kind and public keys, the vault id: what storage holds in `joins/`); the size and timing of the reply, which tell roughly how long the device list is. The vault id is the same in every join and every target: a listener who sees two joins knows they are of one vault. | The reply is sealed to the new device's key (N2). |
 | An active device nearby that does not know the vault's id | Advertise the service and receive `hello`s: a random nonce, nothing else. Connect to home and stay silent, or send garbage. | N13: the new device sends its request only after a proof keyed by the vault's id. A connection without a request holds only a handshake place, for the request limit at most, never the session (N8); an advertiser's first frame is judged from its header (Framing), and the new device picks advertisers at random with a cap on new ones (N1). |
 | An active device nearby that knows the vault's id (from storage, or from a join it watched) | Pose as home: receive the request, answer `waiting` or `declined`, or stall. One that can also read storage (the vault's root, `vault.json`) can send a copy of storage's approval nearby, which the copy takes as it would from storage. | It cannot make a reply that passes the reply words: `isJoinApproval` needs this vault's root and an entry for the device's key whose wrap opens, the record must have the hash `vault.json` names (in the reply or already in the copy), and a forged vault of its own fails the reply words, as from storage; the real approval replaces what it sent. Its words are not trusted: the join screen says "a device nearby" has the request or declined it, and keeps looking (L1). A stall costs the new device one session (10 seconds to each header, 10 minutes at most) and then leaves that device alone for five minutes (L5); it keeps trying the others and the target. |
+| A passive listener who replays a request | The request is in the clear, so a listener can send it again from its own address while the real device waits, hoping to take home's one session over and kick the real device in a loop (audit A-03). | A new connection takes over a session of the same commitment only from the same remote address as the held session (a connection with no known address never does); from any other address it is told `busy` and the real device keeps its session. A device that changes address (a phone that slept) waits for the stale session to end (keepalive, about 30 seconds). |
 | The same, posing as a new device | Send a request of its own keys. | Home approves only the request whose commitment the user typed or scanned from the new device's screen. Its request sits in Add Device's list (memory only, at most 4) and holds home's one session until the user declines it or 10 minutes pass. |
 | A device in the middle | Relay both ways. | It can change nothing that passes the checks (the commitment, the sealed reply, the reply words), and reads nothing of the reply. |
 | Hostile bytes and stalls | Garbage, a huge length, a slow trickle, frames in the wrong order, a peer that stops reading. | Bounded frames, a fixed set of types per direction, timed reads and sends (a send the peer does not take aborts the connection), typed errors (fuzzed). |
+
+## Diagnostics and the real-transport test
+
+- **The nearby log.** `NearbyLog` (`Sources/SempereAppCore/NearbyLog.swift`) keeps the last 400 events of the link in memory,
+  from the transport (listener, browser, connection states with the system's error codes and the path's interface types, the
+  waiting grace) and the model (why advertising or browsing did not start, every status change, each attempt and how it ended,
+  home's sessions). Lines hold sides (`home`, `join`), 8-character id tails, a device name cut to 12 characters, counts and times:
+  never a note, key, word, request or reply body, path or address. The app also sends every line to `os.Logger` (subsystem of the
+  app, category `nearby`). "Copy Nearby Log" and a share button on the join and Add Device screens export it with local times;
+  the owner pastes the logs of both devices and they are read side by side.
+- **`just nearby-test`** (`scripts/nearby-test.sh`, under the build lock) runs `NearbyBonjourAppTests` in the Mac Catalyst test
+  host: two `NWNearbyTransport(mode: .bonjour)` in one process, a real `NWListener` registering `_sempere-join._tcp` with
+  mDNSResponder, a real `NWBrowser` finding it, a `NWConnection` to the service endpoint, and a whole join over it (hello, proof,
+  request, 1 MiB sealed reply). `--sim` runs it in a simulator. It proves the service type, sandbox and entitlements, the framing
+  and the sessions over real Bonjour and TCP. It cannot prove the AWDL link between two physical devices, the Local Network
+  prompt of a real iPhone, a sleeping or backgrounded device, or a network with client isolation.
+- **Stale sessions.** A device that comes again with the request of a session home still holds (it slept, or its join screen was
+  opened again, and home's keepalive takes about 30 seconds to notice) takes that session over (`nearbyReceived`); another device
+  is still told `busy`.
 
 ## Tests
 

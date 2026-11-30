@@ -1639,6 +1639,55 @@
         }
       }
     },
+    "%lld notes are not in the map yet. They join it as they are processed." : {
+      "comment" : "Note Insights status: notes with text that are not in the map yet; %lld is a count",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld note is not in the map yet. It joins the map when it is processed."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notes are not in the map yet. They join it as they are processed."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld de notas aún no están en el mapa. Se unen al procesarlas."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nota aún no está en el mapa. Se une al procesarla."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notas aún no están en el mapa. Se unen al procesarlas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes are open in an editor and are processed once closed." : {
       "comment" : "Note Insights pass outcome",
       "extractionState" : "manual",
@@ -2024,6 +2073,55 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld notas con error:"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes have no text, so they are not counted, processed or in the map." : {
+      "comment" : "Note Insights status: notes with no text; %lld is a count",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld note has no text, so it is not counted, processed or in the map."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notes have no text, so they are not counted, processed or in the map."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld de notas no tienen texto, así que no se cuentan, procesan ni aparecen en el mapa."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nota no tiene texto, así que no se cuenta, procesa ni aparece en el mapa."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notas no tienen texto, así que no se cuentan, procesan ni aparecen en el mapa."
                 }
               }
             }
@@ -3946,6 +4044,18 @@
         }
       }
     },
+    "A device of this name (%@) left this vault. Approving removes the old entry." : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un dispositivo con este nombre (%@) salió de esta bóveda. Al aprobar se elimina la entrada anterior."
+          }
+        }
+      }
+    },
     "A folder in iCloud Drive, on a drive or a share." : {
       "extractionState" : "manual",
       "generatesSymbol" : false,
@@ -5121,6 +5231,18 @@
         }
       }
     },
+    "Already in this vault (%@): replace the old one" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya está en esta bóveda (%@): reemplazar la anterior"
+          }
+        }
+      }
+    },
     "Also Redo Insights" : {
       "comment" : "Transcribe Again menu: make the note's Note Insights again after transcribing",
       "extractionState" : "manual",
@@ -5512,6 +5634,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple Intelligence está desactivado en %@."
+          }
+        }
+      }
+    },
+    "Apple Intelligence on this device cannot write %@, so it leaves those notes to a device that can. Summaries made on other devices still show here." : {
+      "comment" : "Note Insights: the on-device model lacks a language; %@ is a list of language names, e.g. “Spanish and French”",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence no puede escribir en %@ en este dispositivo, así que deja esas notas a un dispositivo que sí pueda. Los resúmenes hechos en otros dispositivos se siguen mostrando aquí."
           }
         }
       }
@@ -7282,6 +7417,19 @@
         }
       }
     },
+    "Close without approving" : {
+      "comment" : "Tooltip of the close button of Add Device before a device was approved",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar sin aprobar"
+          }
+        }
+      }
+    },
     "Close without taking over" : {
       "extractionState" : "manual",
       "generatesSymbol" : false,
@@ -7587,6 +7735,19 @@
         }
       }
     },
+    "Convert" : {
+      "comment" : "Button that converts handwriting to an equation",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convertir"
+          }
+        }
+      }
+    },
     "Convert Handwriting to Math" : {
       "comment" : "Settings toggle: Convert to Math feature",
       "extractionState" : "manual",
@@ -7665,6 +7826,19 @@
         }
       }
     },
+    "Copy Nearby Log" : {
+      "comment" : "Button that copies the nearby join's event log (for the developer)",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar registro cercano"
+          }
+        }
+      }
+    },
     "Copy Passphrase" : {
       "comment" : "Export web page: button, copies the passphrase for this device only",
       "extractionState" : "manual",
@@ -7724,6 +7898,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copiar las notas de esta bóveda en una bóveda nueva y tuya que puedes modificar"
+          }
+        }
+      }
+    },
+    "Copy what the nearby link did, to send to the developer" : {
+      "comment" : "Tooltip of the Copy Nearby Log button",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia lo que hizo el enlace cercano, para enviarlo al desarrollador"
           }
         }
       }
@@ -13574,6 +13761,18 @@
         }
       }
     },
+    "Left this vault" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salió de esta bóveda"
+          }
+        }
+      }
+    },
     "Left to Right" : {
       "comment" : "Writing direction",
       "extractionState" : "manual",
@@ -13835,6 +14034,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ubicación"
+          }
+        }
+      }
+    },
+    "Log Copied" : {
+      "comment" : "Button after the nearby log was copied (the log: masculine in Spanish; unlike the secret key's feminine Copied)",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiado"
           }
         }
       }
@@ -15971,6 +16183,45 @@
         }
       }
     },
+    "Note Insights cannot be changed here: the vault is read-only on this device." : {
+      "comment" : "Note Insights switch is unavailable: read-only vault",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideas de notas no se puede cambiar aquí: la bóveda es de solo lectura en este dispositivo."
+          }
+        }
+      }
+    },
+    "Note Insights cannot be changed here: this device is no longer on the vault's device list. See Settings ▸ Sync & Devices." : {
+      "comment" : "Note Insights switch is unavailable: this device was removed from the vault",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideas de notas no se puede cambiar aquí: este dispositivo ya no está en la lista de dispositivos de la bóveda. Consulta Ajustes ▸ Sincronización y dispositivos."
+          }
+        }
+      }
+    },
+    "Note Insights cannot read this vault's settings here, so it cannot tell whether it is on. Update Sempere on this device, or sync and try again. (%@)" : {
+      "comment" : "Note Insights settings problem; %@ is the error's words",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideas de notas no puede leer los ajustes de esta bóveda aquí, así que no puede saber si está activado. Actualiza Sempere en este dispositivo, o sincroniza e inténtalo de nuevo. (%@)"
+          }
+        }
+      }
+    },
     "Note Insights could not be saved: %@" : {
       "comment" : "%@ is the reason",
       "extractionState" : "manual",
@@ -16290,7 +16541,7 @@
       }
     },
     "Notes: %lld of %lld" : {
-      "comment" : "Note Insights, Process Now progress, notes done of notes to process [not-plural]",
+      "comment" : "Note Insights, Process Now progress, notes with a summary of all notes with text, the same numbers as Status > Processed [not-plural]",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -20954,6 +21205,18 @@
         }
       }
     },
+    "Replace only if this is the same device. Without it the vault lists both." : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reemplaza solo si es el mismo dispositivo. Si no, la bóveda lista ambos."
+          }
+        }
+      }
+    },
     "Replace the Vault's Saved Tools with This Device's" : {
       "extractionState" : "manual",
       "generatesSymbol" : false,
@@ -22037,6 +22300,19 @@
         }
       }
     },
+    "Saving" : {
+      "comment" : "Recording widget accessibility label: the recording is being saved",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardando"
+          }
+        }
+      }
+    },
     "Saving Voice Note" : {
       "comment" : "Widget and control title while a stopped voice note is encrypted",
       "extractionState" : "manual",
@@ -22072,6 +22348,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardando la nota de voz…"
+          }
+        }
+      }
+    },
+    "Saving…" : {
+      "comment" : "Recording widget: the recording is being saved",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardando…"
           }
         }
       }
@@ -22563,6 +22852,18 @@
         }
       }
     },
+    "Sempere nearby log" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registro cercano de Sempere"
+          }
+        }
+      }
+    },
     "Sempere needs the Local Network permission to find the other device nearby. Allow it in Settings; until then the approval comes with the next sync." : {
       "comment" : "Join screen and Add Device: the direct link is blocked by the Local Network permission",
       "extractionState" : "manual",
@@ -22951,6 +23252,31 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Formas sin convertir"
+          }
+        }
+      }
+    },
+    "Share" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir"
+          }
+        }
+      }
+    },
+    "Share the nearby log" : {
+      "comment" : "Tooltip of the share button",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir el registro del enlace cercano"
           }
         }
       }
@@ -25402,6 +25728,19 @@
         }
       }
     },
+    "Tell the other devices you left “%@”" : {
+      "comment" : "Face ID prompt",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisar a los demás dispositivos de que saliste de «%@»"
+          }
+        }
+      }
+    },
     "Template PDF paper" : {
       "comment" : "Notability import report: not imported",
       "extractionState" : "manual",
@@ -26818,6 +27157,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Las notas no tienen grabaciones, vídeos, imágenes ni PDF."
+          }
+        }
+      }
+    },
+    "The old entry of this device was removed, but the approval failed (%@). The vault does not list the device now: approve its request again." : {
+      "comment" : "Add Device: the second step of a device joining again failed; the value is the reason",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se quitó la entrada anterior de este dispositivo, pero la aprobación falló (%@). La bóveda ya no lista el dispositivo: aprueba su solicitud otra vez."
           }
         }
       }
@@ -30521,6 +30873,19 @@
         }
       }
     },
+    "Unlock the vault to change Note Insights." : {
+      "comment" : "Note Insights switch is unavailable: no vault unlocked",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloquea la bóveda para cambiar Ideas de notas."
+          }
+        }
+      }
+    },
     "Unlock the vault to import %lld PDFs as new notes." : {
       "comment" : "Bar under the locked vault",
       "extractionState" : "manual",
@@ -32875,6 +33240,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "la carpeta"
+          }
+        }
+      }
+    },
+    "the language of some notes" : {
+      "comment" : "Note Insights: names a language the model refused for notes whose language was not detected; follows “cannot write”",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el idioma de algunas notas"
           }
         }
       }

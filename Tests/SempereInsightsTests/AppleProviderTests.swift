@@ -23,6 +23,24 @@ final class AppleProviderTests: XCTestCase {
         return m
     }
 
+    /// Support is decided by language code, not exact locale (a device in es-US still writes es-ES notes), and by script only
+    /// for Chinese. Pure: runs wherever FoundationModels does.
+    func testLanguageSupportIgnoresRegionAndComparesOnlyChineseScripts() throws {
+        #if canImport(FoundationModels)
+        guard #available(macOS 26, iOS 26, *) else { throw XCTSkip("needs the FoundationModels OS") }
+        let some = Set(["en-US", "es-US", "pt-BR", "zh-Hans"].map { Locale.Language(identifier: $0) })
+        let supports = { (tag: String) in AppleModelProvider.languageSupported(tag, in: some) }
+        for tag in ["en", "es", "es-ES", "es_MX", "pt", "pt-PT", "zh", "zh-Hans", "zh-CN"] { XCTAssertTrue(supports(tag), tag) }
+        for tag in ["zh-Hant", "zh-TW", "zh-Hant-HK", "fr", "ja"] { XCTAssertFalse(supports(tag), tag) }
+        #endif
+    }
+
+    /// The real model's list (skipped when it is unavailable): the languages the settings picker offers.
+    func testTheRealModelSupportsSpanishPortugueseAndChinese() throws {
+        let m = try model()
+        for tag in ["es", "es-ES", "pt", "zh", "zh-Hans"] { XCTAssertTrue(m.supports(language: tag), tag) }
+    }
+
     func testTheEmbedderIsDeterministicAndPassesItsOwnCanaries() throws {
         let e = try embedder()
         let rev = try XCTUnwrap(e.supportedRevisions(language: "en").min())

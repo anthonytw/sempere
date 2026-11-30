@@ -558,6 +558,46 @@ extension AppModelSuites {
             #expect(try #require(model.insightsTopic(notebook: "Kitchen")?.at) > before)
         }
 
+        /// 1.4 owner report (TestFlight 121): Note Insights "turned itself off" on the iPhone and could not be switched on
+        /// again. A settings file this device cannot read (a newer Sempere wrote it, a sync left it half there) used to read as
+        /// "unset": the switch showed off with no word of why. Now the screen keeps what it showed and names the problem; a
+        /// readable file clears it.
+        @Test func aSettingsFileThatCannotBeReadNeverTurnsInsightsOffByItself() async throws {
+            let model = try await model()
+            await model.setInsightsEnabled(true)
+            #expect(model.insights.mode == .on)
+            #expect(await TS.waitUntil(timeout: .seconds(30)) { model.insightsRuntime.pass == nil })
+            let file = try #require(model.vault?.sharedSettingsURL)
+            let good = try Data(contentsOf: file)
+            try Data("not a settings file".utf8).write(to: file)
+            await model.refreshInsights()
+            #expect(model.insights.mode == .on, "a failed read is no \"off\"")
+            #expect(model.insights.settings.enabled)
+            guard case .settingsUnreadable? = model.insights.problem else {
+                Issue.record("the unreadable file is named, got \(String(describing: model.insights.problem))")
+                return
+            }
+            try good.write(to: file)
+            await model.refreshInsights()
+            #expect(model.insights.mode == .on)
+            #expect(model.insights.problem == nil, "a readable file clears it")
+        }
+
+        /// The switch is never inert without a word: every refusal has an `InsightsSwitchBlock` the screen words.
+        @Test func theSwitchSaysWhyItCannotBeChanged() async throws {
+            let writable = try await model()
+            #expect(writable.insightsSwitchBlock == nil)
+            let (url, _) = try await ModelFixture.vault()
+            let model = AppModel(deviceStateURL: TS.deviceStateURL(), editorDebounce: .seconds(60), services: .headless())
+            defer { model.close() }
+            #expect(model.insightsSwitchBlock == .locked)
+            try await model.openVault(at: url)
+            let recovery = try String(contentsOf: ModelFixture.fixtures.appendingPathComponent("sample-recovery.key"), encoding: .utf8)
+            try await model.unlock(identityText: recovery)
+            #expect(model.isVaultReadOnly)
+            #expect(model.insightsSwitchBlock == .readOnly)
+        }
+
         @Test func theToolbarOffersInsightsOnlyWhenOn() {
             var state = NoteToolbar.State(device: .pad)
             #expect(!NoteToolbar.items(.overflow, in: state).contains(.insights))

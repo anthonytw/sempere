@@ -36,6 +36,10 @@ cli:
     swift build -c release --product sempere
     @echo ".build/release/sempere"
 
+# The nearby join over real Bonjour on this Mac (needs Xcode; `--sim` for the simulator; run under xc-lock; scripts/nearby-test.sh)
+nearby-test *ARGS:
+    scripts/nearby-test.sh {{ARGS}}
+
 # Test the iPad app on the newest iPad simulator (needs Xcode)
 app-test:
     scripts/app.sh test

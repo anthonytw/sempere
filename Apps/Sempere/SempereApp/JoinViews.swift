@@ -191,6 +191,7 @@ struct JoinDeviceView: View {
                                 .help("Open the place where Sempere may use the local network")
                                 .accessibilityIdentifier("join.nearbySettings")
                         }
+                        NearbyLogButtons(idPrefix: "join")
                     }
                     // A declined request looks like one approved and on its way (review of #124, note 2).
                     Text("If the other device declined this request, choose Cancel, then Ask to Join again.")
@@ -397,7 +398,8 @@ struct AddDeviceSheet: View {
                                     request: request, busy: working,
                                     listKey: lookout.requests.map(\.commitment),
                                     nearby: model.nearbyRequests.contains(where: { $0.commitment == request.commitment }),
-                                    match: { Task { await approval.approve(request: request) } },
+                                    existing: model.existingDevices(like: request),
+                                    match: { replacing in Task { await approval.approve(request: request, replacing: replacing) } },
                                     decline: { declining = request })
                             }
                         } else if !model.openVaultTargets.isEmpty || !model.openVaultIsStored {
@@ -428,6 +430,7 @@ struct AddDeviceSheet: View {
                                     .help("Open the place where Sempere may use the local network")
                                     .accessibilityIdentifier("addDevice.nearbySettings")
                             }
+                            NearbyLogButtons(idPrefix: "addDevice")
                         }
                     }
                     Section {
@@ -459,7 +462,7 @@ struct AddDeviceSheet: View {
                         if let reply { done(String(localized: "“\(reply.deviceName)” was added.", comment: "After an approval")) }
                         dismiss()
                     }
-                    .help(reply == nil ? "Close without approving" : "Close")
+                    .help(reply == nil ? LocalizedStringKey("Close without approving") : LocalizedStringKey("Close"))
                 }
             }
             .disabled(working)
@@ -511,8 +514,12 @@ struct JoinRequestRow: View {
     /// slides under the finger with an open gate.
     let listKey: [Data]
     let nearby: Bool
-    let match: () -> Void
+    /// Listed devices with this request's name and kind: a device that deleted the vault and joins again looks like this.
+    let existing: [AppModel.ExistingDevice]
+    /// The ids the owner chose to replace (never decided by the name alone; ones that said they left go anyway).
+    let match: ([String]) -> Void
     let decline: () -> Void
+    @State private var replace = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -530,8 +537,24 @@ struct JoinRequestRow: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("addDevice.nearbyRequest")
             }
+            if !existing.isEmpty {
+                let ids = existing.map(\.id).joined(separator: ", ")
+                if existing.allSatisfy(\.hasLeft) {
+                    Label("A device of this name (\(ids)) left this vault. Approving removes the old entry.",
+                          systemImage: "arrow.triangle.2.circlepath")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("addDevice.replacesLeft")
+                } else {
+                    Toggle("Already in this vault (\(ids)): replace the old one", isOn: $replace)
+                        .font(.footnote)
+                        .accessibilityIdentifier("addDevice.replace")
+                    Text("Replace only if this is the same device. Without it the vault lists both.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             HStack {
-                MatchButton(busy: busy, identifier: "addDevice.match", action: match)
+                MatchButton(busy: busy, identifier: "addDevice.match",
+                            action: { match(replace ? existing.filter { !$0.hasLeft }.map(\.id) : []) })
                     .id(listKey)
                     .buttonStyle(.borderedProminent)
                 Spacer()

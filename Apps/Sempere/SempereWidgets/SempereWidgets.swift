@@ -215,7 +215,7 @@ struct VoiceNoteLiveActivity: Widget {
                     } else {
                         HStack(spacing: 6) {
                             RecordDot(state: state)
-                            Text(state.paused && state.isRecording ? "Paused" : state.isRecording ? "Recording" : "Saving…").font(.headline)
+                            Text(state.paused && state.isRecording ? LocalizedStringKey("Paused") : state.isRecording ? LocalizedStringKey("Recording") : LocalizedStringKey("Saving…")).font(.headline)
                         }
                     }
                 }
@@ -305,7 +305,7 @@ struct RecordDot: View {
         Image(systemName: "record.circle.fill")
             .foregroundStyle(state.isRecording ? Color.red : Color.secondary)
             .symbolEffect(.pulse, options: .repeating, isActive: state.timerRuns)
-            .accessibilityLabel(state.timerRuns ? "Recording" : state.isRecording ? "Paused" : "Saving")
+            .accessibilityLabel(state.timerRuns ? LocalizedStringKey("Recording") : state.isRecording ? LocalizedStringKey("Paused") : LocalizedStringKey("Saving"))
     }
 }
 

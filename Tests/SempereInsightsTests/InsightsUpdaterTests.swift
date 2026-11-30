@@ -70,6 +70,31 @@ final class InsightsUpdaterTests: TempDirTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.insightsURL.path))
     }
 
+    /// The numbers Status shows share one population (live notes with text): a note in Recently Deleted leaves every count,
+    /// a note with no text is counted apart (`withoutText`), a new note with text is "not processed" and "not in the map".
+    func testStatusCountsOneModelForTrashedEmptyAndNewNotes() async throws {
+        var ids: [UUID] = []
+        for (i, t) in Self.physics.enumerated() { ids.append(try note("Physics \(i)", t)) }
+        for (i, t) in Self.bread.enumerated() { ids.append(try note("Bread \(i)", t)) }
+        try enable()
+        _ = try await run()
+        try vault.apply([.deleteNote], to: ids[0], deviceState: state, app: "test/1", wall: now)
+        try note("Blank", "")
+        try note("Fresh", "A brand new note about kites, wind and string.")
+        let ins = try inputs()
+        let reader = InsightsReader(vault: vault)
+        let status = reader.status(inputs: ins, me: try XCTUnwrap(vault.writerDevice), embedder: FakeEmbeddingProvider(), now: now)
+        XCTAssertEqual(status.notes, 6, "5 processed + the fresh note; the trashed and the blank note are not counted")
+        XCTAssertEqual(status.processed, 5)
+        XCTAssertEqual(status.missing, 1)
+        XCTAssertEqual(status.stale, 0)
+        XCTAssertEqual(status.withoutText, 1)
+        XCTAssertEqual(status.map?.notes, 5, "the map file holds 6, one is trashed: only live notes are counted")
+        // What a pass would process is the same population minus what is already done.
+        let plan = try await run { $0.dryRun = true; $0.planOnly = true; $0.topics = false; $0.titles = false }
+        XCTAssertEqual(plan.generated.count, status.notes - status.processed)
+    }
+
     func testUpdateMakesSidecarsTheMapAndTheRecord() async throws {
         for (i, t) in Self.physics.enumerated() { try note("Physics \(i)", t, tags: ["physics"]) }
         for (i, t) in Self.bread.enumerated() { try note("Bread \(i)", t, notebook: "Kitchen") }

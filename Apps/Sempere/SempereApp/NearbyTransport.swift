@@ -44,6 +44,47 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
 
     init(mode: Mode = .bonjour) { self.mode = mode }
 
+    /// One event of the nearby log (`NearbyLog`, copied off the device from the join and Add Device screens).
+    static func log(_ side: String, _ text: String) { NearbyLog.shared.record(side, text) }
+
+    /// The interface types of a path ("wifi, other" for AWDL's peer-to-peer link), never an address.
+    static func describe(_ path: NWPath?) -> String {
+        guard let path else { return "no path" }
+        let names = path.availableInterfaces.map { i -> String in
+            switch i.type {
+            case .wifi: return "wifi"
+            case .wiredEthernet: return "wired"
+            case .cellular: return "cell"
+            case .loopback: return "lo"
+            case .other: return "other"
+            @unknown default: return "?"
+            }
+        }
+        return "\(path.status) via [\(names.joined(separator: ","))]\(path.usesInterfaceType(.other) ? " p2p" : "")"
+    }
+
+    static func describe(_ state: NWListener.State) -> String {
+        switch state {
+        case .setup: return "setup"
+        case .waiting(let e): return "waiting(\(e))"
+        case .ready: return "ready"
+        case .failed(let e): return "failed(\(e))"
+        case .cancelled: return "cancelled"
+        @unknown default: return "unknown"
+        }
+    }
+
+    static func describe(_ state: NWBrowser.State) -> String {
+        switch state {
+        case .setup: return "setup"
+        case .waiting(let e): return "waiting(\(e))"
+        case .ready: return "ready"
+        case .failed(let e): return "failed(\(e))"
+        case .cancelled: return "cancelled"
+        @unknown default: return "unknown"
+        }
+    }
+
     /// What a `.waiting` or `.failed` error means. A refused (or unanswered) Local Network permission reports
     /// `kDNSServiceErr_PolicyDenied` (-65570); a network that is down reports a POSIX network error. Anything else is
     /// settled by `classify(error:then:)`, which looks at the interfaces.
@@ -122,11 +163,23 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
         if mode == .loopback { params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any) }
         let listener = try NWListener(using: params)
         if mode == .bonjour {
-            listener.service = NWListener.Service(name: NearbyJoin.instanceName(), type: NearbyJoin.serviceType)
+            let name = NearbyJoin.instanceName()
+            listener.service = NWListener.Service(name: name, type: NearbyJoin.serviceType)
+            Self.log("home", "advertise: starting \(NearbyJoin.serviceType) as ...\(NearbyLog.short(name)) (peer-to-peer on)")
+            listener.serviceRegistrationUpdateHandler = { change in
+                switch change {
+                case .add(let endpoint): Self.log("home", "advertise: registered \(Self.endpointName(endpoint))")
+                case .remove(let endpoint): Self.log("home", "advertise: unregistered \(Self.endpointName(endpoint))")
+                @unknown default: break
+                }
+            }
+        } else {
+            Self.log("home", "advertise: starting on loopback")
         }
         let queue = self.queue
         listener.newConnectionHandler = { connection in
-            let c = NWNearbyConnection(connection)
+            Self.log("home", "advertise: connection arrived, \(Self.describe(connection.currentPath))")
+            let c = NWNearbyConnection(connection, side: "home")
             c.startIncoming(on: queue)
             accept(c)
         }
@@ -135,6 +188,7 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
         let waiting = Waiting()
         listener.stateUpdateHandler = { [weak self, weak listener] state in
             waiting.waiting = false
+            Self.log("home", "listener: \(Self.describe(state))\(listener?.port.map { " port \($0)" } ?? "")")
             switch state {
             case .ready:
                 self?.setProblem(nil, .advertising)
@@ -148,7 +202,9 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
                 queue.asyncAfter(deadline: .now() + Self.waitingGrace) { [weak self, weak listener] in
                     guard waiting.waiting, waiting.since == mark, let self else { return }
                     let l = listener
+                    Self.log("home", "listener: still waiting after \(Self.waitingGrace), counted as failed (\(error))")
                     self.classify(error: error, side: .advertising) { [self] in
+                        Self.log("home", "listener: problem is \(String(describing: self.advertisingProblem))")
                         unregisterLoopback(id)
                         l?.cancel()
                         failed.run { onFailure() }
@@ -160,6 +216,7 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
                 guard let self else { return }
                 let l = listener
                 self.classify(error: error, side: .advertising) { [self] in
+                    Self.log("home", "listener: problem is \(String(describing: self.advertisingProblem))")
                     unregisterLoopback(id)
                     l?.cancel()
                     failed.run { onFailure() }
@@ -219,12 +276,23 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
         }
         let browser = NWBrowser(for: .bonjour(type: NearbyJoin.serviceType, domain: nil),
                                 using: Self.parameters(peerToPeer: true))
-        browser.browseResultsChangedHandler = { [weak self] results, _ in
+        Self.log("join", "browse: starting \(NearbyJoin.serviceType) (peer-to-peer on)")
+        browser.browseResultsChangedHandler = { [weak self] results, changes in
             guard let self else { return }
             var seen: [String: NWEndpoint] = [:]
             for r in results {
                 if case .service(let name, let type, let domain, _) = r.endpoint { seen["\(name)\u{1f}\(type)\u{1f}\(domain)"] = r.endpoint }
             }
+            for change in changes {
+                switch change {
+                case .added(let r): Self.log("join", "browse: found \(Self.endpointName(r.endpoint)) on \(Self.interfaces(r))")
+                case .removed(let r): Self.log("join", "browse: lost \(Self.endpointName(r.endpoint))")
+                case .changed(_, let r, _): Self.log("join", "browse: changed \(Self.endpointName(r.endpoint)) on \(Self.interfaces(r))")
+                case .identical: break
+                @unknown default: break
+                }
+            }
+            Self.log("join", "browse: \(seen.count) device(s) in range")
             self.lock.lock()
             self.endpoints = seen
             self.lock.unlock()
@@ -235,6 +303,7 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
         let queue = self.queue
         browser.stateUpdateHandler = { [weak self, weak browser] state in
             waiting.waiting = false
+            Self.log("join", "browser: \(Self.describe(state))")
             switch state {
             case .ready:
                 self?.setProblem(nil, .browsing)
@@ -249,14 +318,18 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
                 queue.asyncAfter(deadline: .now() + Self.waitingGrace) { [weak self, weak browser] in
                     guard waiting.waiting, waiting.since == mark, let self else { return }
                     let b = browser
+                    Self.log("join", "browser: still waiting after \(Self.waitingGrace), counted as failed (\(error))")
                     self.classify(error: error, side: .browsing) {
+                        Self.log("join", "browser: problem is \(String(describing: self.browsingProblem))")
                         b?.cancel()
                         failed.run { onFailure() }
                     }
                 }
             case .failed(let error):
                 let b = browser
-                self?.classify(error: error, side: .browsing) {
+                guard let me = self else { return }
+                me.classify(error: error, side: .browsing) {
+                    Self.log("join", "browser: problem is \(String(describing: me.browsingProblem))")
                     b?.cancel()
                     failed.run { onFailure() }
                 }
@@ -269,10 +342,36 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
     }
 
     func open(_ peer: NearbyPeer) async throws -> any NearbyJoinConnection {
-        guard let endpoint = endpoint(of: peer) else { throw NearbyTransportError.notFound }
-        let c = NWNearbyConnection(NWConnection(to: endpoint, using: Self.parameters(peerToPeer: mode == .bonjour)))
-        try await c.startOutgoing(on: queue)
+        guard let endpoint = endpoint(of: peer) else {
+            Self.log("join", "connect: ...\(NearbyLog.short(peer.id)) is no longer in the browse results")
+            throw NearbyTransportError.notFound
+        }
+        let started = ContinuousClock.now
+        Self.log("join", "connect: opening ...\(NearbyLog.short(peer.id.components(separatedBy: "\u{1f}").first ?? peer.id))")
+        let c = NWNearbyConnection(NWConnection(to: endpoint, using: Self.parameters(peerToPeer: mode == .bonjour)), side: "join")
+        do {
+            try await c.startOutgoing(on: queue)
+        } catch {
+            Self.log("join", "connect: failed after \(Self.ms(ContinuousClock.now - started)) ms: \(error)")
+            throw error
+        }
+        Self.log("join", "connect: ready after \(Self.ms(ContinuousClock.now - started)) ms, \(Self.describe(c.connection.currentPath))")
         return c
+    }
+
+    static func ms(_ d: Duration) -> Int {
+        let c = d.components
+        return Int(c.seconds) * 1000 + Int(c.attoseconds / 1_000_000_000_000_000)
+    }
+
+    /// A service endpoint's instance name, cut to its last 8 characters.
+    static func endpointName(_ endpoint: NWEndpoint) -> String {
+        if case .service(let name, _, _, _) = endpoint { return "...\(NearbyLog.short(name))" }
+        return "endpoint"
+    }
+
+    static func interfaces(_ result: NWBrowser.Result) -> String {
+        result.interfaces.map { "\($0.type)" }.joined(separator: ",")
     }
 
     private func endpoint(of peer: NearbyPeer) -> NWEndpoint? {
@@ -285,8 +384,18 @@ final class NWNearbyTransport: NearbyJoinTransport, @unchecked Sendable {
 /// One `NWConnection` as a `NearbyJoinConnection`.
 final class NWNearbyConnection: NearbyJoinConnection, @unchecked Sendable {
     let connection: NWConnection
+    /// The nearby log's side for this end: `home` or `join`.
+    let side: String
 
-    init(_ connection: NWConnection) { self.connection = connection }
+    init(_ connection: NWConnection, side: String = "link") {
+        self.connection = connection
+        self.side = side
+    }
+
+    /// How long an outgoing connection may stay in `.waiting` before it counts as failed. A connection to a Bonjour
+    /// service over peer-to-peer Wi-Fi passes through `.waiting` while the link (AWDL) comes up and the name resolves, and
+    /// goes on to `.ready` by itself: failing at the first `.waiting` gave up on every such attempt.
+    static let connectGrace: DispatchTimeInterval = .seconds(8)
 
     /// The other end's address without a port or an interface scope (an incoming connection's `endpoint` is the remote one).
     var remoteHost: String? {
@@ -305,7 +414,9 @@ final class NWNearbyConnection: NearbyJoinConnection, @unchecked Sendable {
 
     /// An incoming connection: started, and canceled if it fails (a pending receive then ends).
     func startIncoming(on queue: DispatchQueue) {
+        let side = self.side
         connection.stateUpdateHandler = { [connection] state in
+            NWNearbyTransport.log(side, "incoming: \(state)")
             if case .failed = state { connection.cancel() }
         }
         connection.start(queue: queue)
@@ -315,20 +426,38 @@ final class NWNearbyConnection: NearbyJoinConnection, @unchecked Sendable {
     /// screen tries again, rather than holding a connection that may never be.
     func startOutgoing(on queue: DispatchQueue) async throws {
         let once = Once()
+        let side = self.side
+        let graceStarted = WaitCounter()
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
             connection.stateUpdateHandler = { [connection] state in
+                NWNearbyTransport.log(side, "outgoing: \(state), \(NWNearbyTransport.describe(connection.currentPath))")
                 switch state {
                 case .ready:
                     once.run { cont.resume() }
-                case .failed(let error), .waiting(let error):
+                case .failed(let error):
                     connection.cancel()
                     once.run { cont.resume(throwing: error) }
+                case .waiting(let error):
+                    // Not yet failed: the link may still come up (see `connectGrace`). The grace runs from the FIRST
+                    // `.waiting` only: later state changes (waiting, preparing, waiting again) must not restart it, or a
+                    // flapping path would hold the attempt open forever. A connection that is ready by then is left alone
+                    // (`once` has run).
+                    guard graceStarted.bump() == 1 else { break }
+                    queue.asyncAfter(deadline: .now() + Self.connectGrace) { [connection] in
+                        once.run {
+                            NWNearbyTransport.log(side, "outgoing: still waiting after \(Self.connectGrace), giving up (\(error))")
+                            connection.cancel()
+                            cont.resume(throwing: error)
+                        }
+                    }
                 case .cancelled:
                     once.run { cont.resume(throwing: NearbyJoinError.closed) }
                 default:
                     break
                 }
             }
+            connection.viabilityUpdateHandler = { viable in NWNearbyTransport.log(side, "outgoing: viable=\(viable)") }
+            connection.betterPathUpdateHandler = { better in NWNearbyTransport.log(side, "outgoing: betterPath=\(better)") }
             connection.start(queue: queue)
         }
     }
@@ -361,6 +490,14 @@ final class NWNearbyConnection: NearbyJoinConnection, @unchecked Sendable {
 
     /// At once, dropping what is unsent (a session torn down, or a peer that stopped reading).
     func abort() { connection.forceCancel() }
+
+    /// Counts state changes, so a delayed check can tell whether the state it was set for still holds.
+    final class WaitCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var n = 0
+        func bump() -> Int { lock.lock(); defer { lock.unlock() }; n += 1; return n }
+        var current: Int { lock.lock(); defer { lock.unlock() }; return n }
+    }
 
     /// Runs its body once (state handlers may report more than one final state).
     final class Once: @unchecked Sendable {

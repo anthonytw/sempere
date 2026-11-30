@@ -41,8 +41,14 @@ extension Vault {
         return request
     }
 
-    /// The join requests in `joins/`, sorted by name; files that do not parse are listed with why.
+    /// The join requests in `joins/`, sorted by name; files that do not parse are listed with why. A leave notice
+    /// (`leaveNotices`) is not a request and is not listed: no lookup, approval or count ever sees one.
     public func joinRequests() -> [JoinRequestFile] {
+        joinFiles().filter { $0.request?.leave == nil }
+    }
+
+    /// Everything in `joins/` that is a request file by name: requests and leave notices (the sync's cleanup reads it).
+    public func joinFiles() -> [JoinRequestFile] {
         let names = (try? FileIO.entries(joinsURL, directories: false) { $0.hasSuffix(".join.json") }) ?? []
         return names.map { name in
             do {
@@ -51,6 +57,64 @@ extension Vault {
             } catch {
                 return JoinRequestFile(name: name, request: nil, problem: "\(error)")
             }
+        }
+    }
+
+    // MARK: - Leaving (a device that deleted the vault tells home)
+
+    /// Writes this device's leave notice into the copy at `url`: `joins/<id>.join.json` with the request's fields and
+    /// `leave`, this device's signature saying it is gone. The next sync carries it to home like a request. Only a
+    /// listed device that is not home leaves this way (home deleting its copy is a different matter: nobody can
+    /// approve or remove anything then). No key is needed: the vault may be locked. A request of this device still
+    /// waiting in `joins/` is replaced (a device that is listed has no request left).
+    ///
+    /// - Throws: `deviceNotListed` when the copy does not list the device, `notHome` for home.
+    @discardableResult
+    public static func writeLeaveNotice(at url: URL, device: DeviceKeys, created: Date = Date(),
+                                        lock: VaultFileLock? = nil) throws -> JoinRequest {
+        guard let lock else { return try writeLeaveNoticeUnlocked(at: url, device: device, created: created) }
+        return try lock.withLock { try writeLeaveNoticeUnlocked(at: url, device: device, created: created) }
+    }
+
+    private static func writeLeaveNoticeUnlocked(at url: URL, device: DeviceKeys, created: Date) throws -> JoinRequest {
+        let locked = try open(at: url)
+        guard let entry = locked.manifest.devices.first(where: { $0.key == device.key && $0.fingerprint == device.fingerprint }) else {
+            throw VaultError.deviceNotFound(device.id)
+        }
+        guard entry.fingerprint != locked.manifest.home else {
+            throw VaultError.notHome("the home device cannot leave: hand the home role to another device first")
+        }
+        let when = RFC3339.string(created)
+        let message = JoinRequest.leaveMessage(vaultId: locked.vaultId, fingerprint: device.fingerprint, created: when, added: entry.added)
+        var notice = device.joinRequest(vaultId: locked.vaultId, name: entry.name, kind: entry.kind ?? "cli", created: created)
+        notice.leave = try device.signing.sign(message)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try FileIO.createDirectory(locked.joinsURL)
+        try FileIO.writeAtomically(try enc.encode(notice) + Data("\n".utf8),
+                                   to: locked.joinsURL.appendingPathComponent(notice.fileName), replacing: true)
+        return notice
+    }
+
+    /// The listed devices (never home) that told home they left: a notice in `joins/` whose key and signing keys are a
+    /// listed device's and whose signature verifies. A notice of a key the vault does not list, or a bad signature,
+    /// counts for nothing (storage may plant files). Only a hint to the owner and a fast path for the approval of a
+    /// device that came back: a device is removed by home, with its own signature (`removeDevices`).
+    public func leftDevices() -> [EpochKeyEntry] {
+        let notices = joinFiles().compactMap(\.request).filter { $0.vaultId == vaultId && $0.leave != nil }
+        return manifest.devices.filter { e in
+            e.fingerprint != manifest.home
+                && notices.contains { $0.key == e.key && $0.sign == e.sign && $0.leaveVerifies(added: e.added) }
+        }
+    }
+
+    /// The listed device (never home) that `request` may be a second life of: same kind and the same name once cleaned.
+    /// A name is only the joiner's word, so this is a hint to show the owner ("already in this vault: replace the old
+    /// one?"), never a reason to skip the owner's confirmation; `leftDevices` says which of them said it left.
+    public func listedDevices(like request: JoinRequest) -> [EpochKeyEntry] {
+        let name = DeviceName.clean(request.name)
+        return manifest.devices.filter {
+            $0.fingerprint != manifest.home && $0.key != request.key && $0.kind == request.kind && DeviceName.clean($0.name) == name
         }
     }
 
@@ -127,6 +191,16 @@ extension Vault {
               let held = joinRequests().first(where: { $0.name == name })?.request,
               held.commitment == request.commitment else { return false }
         return try declineJoinRequests([name]) == [name]
+    }
+
+    /// The ids an approval of `request` replaces (the app's and the CLI's one rule): the devices `named` by the owner
+    /// (listed, never home), and the ones like the request (`listedDevices(like:)`) that left with their own signature
+    /// (`leftDevices`). A same-named device that did not say it left, and was not named, stays: a name proves nothing.
+    public func replacedDevices(by request: JoinRequest, named: [String] = []) -> [String] {
+        let left = Set(leftDevices().map(\.fingerprint))
+        let like = listedDevices(like: request).filter { left.contains($0.fingerprint) }.compactMap(\.id)
+        let chosen = named.compactMap { try? resolveDevice($0) }.filter { $0.fingerprint != manifest.home }.compactMap(\.id)
+        return Array(Set(like + chosen)).sorted()
     }
 
     // MARK: - Home's list changes (design §5.1)

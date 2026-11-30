@@ -170,6 +170,49 @@ final class CLIDevicesTests: CLITestCase {
         XCTAssertEqual(try cli(["devices", "approve"] + words + v, env: machine("laptop")).status, 1, "not home")
     }
 
+    /// A machine joins as "Laptop", leaves (`device leave`) and joins again with new keys as "Laptop": home lists it once
+    /// (TestFlight 121: the same phone twice). Without the notice nothing is replaced unless `--replace` names it.
+    func testADeviceThatLeftIsReplacedWhenItJoinsAgainAndANameAloneReplacesNothing() throws {
+        let (vault, _) = try initVault()
+        let v = ["--vault", vault]
+        func join(_ machineName: String, name: String = "Laptop", approveWith extra: [String] = []) throws -> String {
+            let ask = try cli(["device", "init", "--name", name, "--json"] + v, env: machine(machineName))
+            XCTAssertEqual(ask.status, 0, ask.err)
+            let words = try XCTUnwrap((ask.json as? [String: Any])?["words"] as? [String])
+            let approve = try cli(["devices", "approve", "--json"] + extra + words + v, env: machine("home"))
+            XCTAssertEqual(approve.status, 0, approve.err)
+            let reply = try XCTUnwrap((approve.json as? [String: Any])?["reply"] as? [String])
+            XCTAssertEqual(try cli(["device", "confirm"] + reply + v, env: machine(machineName)).status, 0)
+            return try XCTUnwrap((approve.json as? [String: Any])?["device"] as? String)
+        }
+        func devices() throws -> [[String: Any]] {
+            let list = try XCTUnwrap(try cli(["devices", "list", "--json"] + v, env: machine("home")).json as? [String: Any])
+            return try XCTUnwrap(list["devices"] as? [[String: Any]])
+        }
+        let first = try join("laptop")
+        XCTAssertEqual(try devices().count, 2)
+        XCTAssertEqual(try cli(["device", "leave"] + v, env: machine("home")).status, 1, "home cannot leave")
+        let leave = try cli(["device", "leave", "--json"] + v, env: machine("laptop"))
+        XCTAssertEqual(leave.status, 0, leave.err)
+        let rows = try devices()
+        XCTAssertEqual(rows.count, 2, "listed until home removes it")
+        XCTAssertEqual(rows.filter { $0["left"] as? Bool == true }.compactMap { ($0["device"] as? [String: Any])?["id"] as? String }, [first])
+        // The same machine joins again under a new key: one entry.
+        let second = try join("laptop2")
+        let after = try devices()
+        XCTAssertEqual(after.compactMap { ($0["device"] as? [String: Any])?["id"] as? String }.sorted(), [second, try XCTUnwrap(try devices().first { ($0["device"] as? [String: Any])?["home"] as? Bool == true }.flatMap { ($0["device"] as? [String: Any])?["id"] as? String })].sorted())
+        XCTAssertEqual(after.count, 2)
+        XCTAssertFalse(after.contains { ($0["device"] as? [String: Any])?["id"] as? String == first })
+        // A name alone replaces nothing: a third "Laptop" that never left is listed beside the second, with a note.
+        _ = try join("laptop3")
+        XCTAssertEqual(try devices().count, 3)
+        // --replace names the entry the owner means.
+        _ = try join("laptop4", approveWith: ["--replace", second])
+        let end = try devices().compactMap { ($0["device"] as? [String: Any])?["id"] as? String }
+        XCTAssertEqual(end.count, 3)
+        XCTAssertFalse(end.contains(second))
+    }
+
     func testJoinByApprovalWithTypedWordsBothWays() throws {
         let (vault, _) = try initVault()
         let v = ["--vault", vault]

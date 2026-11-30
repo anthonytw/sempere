@@ -317,6 +317,9 @@ struct DeviceRowView: View {
                 if device.isHome {
                     Label("Manages devices", systemImage: "house.fill").font(.caption).foregroundStyle(.blue)
                 }
+                if device.hasLeft {
+                    Label("Left this vault", systemImage: "figure.walk.departure").font(.caption).foregroundStyle(.orange)
+                }
                 added.font(.caption).foregroundStyle(.secondary)
                 Group {
                     if let last = device.lastSynced {

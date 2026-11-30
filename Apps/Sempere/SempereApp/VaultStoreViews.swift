@@ -163,6 +163,8 @@ struct WelcomeRemovalDialogs: ViewModifier {
         removals.doneWithVault()
         Task {
             await model.report {
+                // Home hears this device left (best effort, before its key and copy go).
+                await model.announceLeaving(entry.vaultId, store: keys.store)
                 try await model.removeStoredVault(entry, library: library)
                 // This device's keys for it go with it (key-hierarchy KH5): it would join again. Kept while another
                 // local copy opens with them (re-check of #88).

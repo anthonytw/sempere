@@ -390,6 +390,101 @@ final class EpochSyncScenarioTests: SyncTestCase {
         XCTAssertNil(try w["A"].titles()[planted])
     }
 
+    // MARK: - A device that left and joins again (TestFlight 121)
+
+    /// The owner's report: a phone joined, deleted the vault and joined again; home listed it twice under one name.
+    /// The phone's delete now sends a signed leave notice through the target; home lists the device as left; the next
+    /// join of that name and kind replaces the old entry when approved, and the notice goes with it.
+    func testADeviceThatLeftIsReplacedByItsNextJoinAndListedOnce() throws {
+        let w = try EpochSyncWorld(in: tmp, names: ["A", "B"])
+        let t1 = w.target("T1")
+        try w["A"].sync(t1); try w["B"].sync(t1)
+        // B deletes the vault: the notice goes out first (what `AppModel.announceLeaving` does).
+        let notice = try Vault.writeLeaveNotice(at: w["B"].folder, device: w["B"].keys)
+        XCTAssertTrue(try w["B"].sync(t1).uploaded.contains("joins/\(notice.fileName)"))
+        try w["A"].sync(t1)
+        var a = try w["A"].open()
+        XCTAssertEqual(a.leftDevices().map(\.id), [w["B"].id], "home knows the phone left")
+        XCTAssertTrue(a.joinRequests().isEmpty, "a notice is not a join request")
+        XCTAssertEqual(a.manifest.devices.count, 2, "still listed until home removes it")
+        try w["A"].sync(t1)
+        XCTAssertTrue(t1.paths.contains("joins/\(notice.fileName)"), "kept while the device is listed")
+
+        // The same phone joins again with new keys and the same name.
+        let again = EpochSyncDevice("B2", root: tmp)
+        try again.syncLocked(t1)
+        let request = try Vault.writeJoinRequest(at: again.folder, device: again.keys, name: "B", kind: "cli")
+        try again.syncLocked(t1)
+        try w["A"].sync(t1)
+        a = try w["A"].open()
+        let found = try XCTUnwrap(a.joinRequest(matching: JoinCodes.words(request.commitment)))
+        XCTAssertEqual(a.listedDevices(like: found).map(\.id), [w["B"].id])
+        let old = a.replacedDevices(by: found)
+        XCTAssertEqual(old, [w["B"].id])
+        try a.removeDevices(old)
+        try a.approveDevice(found)
+        XCTAssertEqual(a.manifest.devices.map { DeviceName.display($0.name) }, ["A", "B"], "one entry for the phone")
+        XCTAssertEqual(a.manifest.devices.last?.id, again.id, "the new keys")
+        try w["A"].sync(t1)
+        XCTAssertFalse(t1.paths.contains("joins/\(notice.fileName)"), "the notice goes once its device is not listed")
+    }
+
+    /// A name is only the joiner's word: with no signed notice, and no choice by the owner, nothing is replaced.
+    func testASameNamedRequestReplacesNothingWithoutANoticeOrTheOwnersChoice() throws {
+        let w = try EpochSyncWorld(in: tmp, names: ["A", "B"])
+        let impostor = EpochSyncDevice("I", root: tmp)
+        let request = impostor.keys.joinRequest(vaultId: try w["A"].open().vaultId, name: "B", kind: "cli")
+        let a = try w["A"].open()
+        XCTAssertEqual(a.listedDevices(like: request).map(\.id), [w["B"].id])
+        XCTAssertEqual(a.replacedDevices(by: request), [], "the hint is shown to the owner, nothing more")
+        XCTAssertEqual(a.replacedDevices(by: request, named: [w["B"].id]), [w["B"].id], "the owner chose")
+        XCTAssertEqual(a.replacedDevices(by: request, named: [a.deviceEntry?.id ?? ""]), [], "home is never replaced")
+    }
+
+    /// A notice speaks for the listing it was signed under (`added`): a device approved again under the same key is not
+    /// marked left by its old notice.
+    func testAnOldLeaveNoticeDoesNotSpeakForAReapprovedKey() throws {
+        let w = try EpochSyncWorld(in: tmp, names: ["A", "B"])
+        let notice = try Vault.writeLeaveNotice(at: w["B"].folder, device: w["B"].keys)
+        let joins = w["A"].folder.appendingPathComponent("joins")
+        try FileManager.default.createDirectory(at: joins, withIntermediateDirectories: true)
+        let enc = JSONEncoder()
+        try enc.encode(notice).write(to: joins.appendingPathComponent(notice.fileName))
+        var a = try w["A"].open()
+        XCTAssertEqual(a.leftDevices().map(\.id), [w["B"].id], "the notice counts for the listing it was signed under")
+        try a.removeDevices([w["B"].id])
+        try a.approveDevice(w["B"].keys.joinRequest(vaultId: a.vaultId, name: "B", kind: "cli"), added: Date().addingTimeInterval(60))
+        try enc.encode(notice).write(to: joins.appendingPathComponent(notice.fileName))
+        XCTAssertEqual(a.manifest.devices.filter { $0.key == w["B"].keys.key }.count, 1)
+        XCTAssertEqual(try w["A"].open().leftDevices(), [], "the old notice is not the new listing's")
+    }
+
+    /// A notice counts only for a listed device, signed by its own keys: planted files do not.
+    func testALeaveNoticeOfAnotherKeyOrWithABadSignatureCountsForNothing() throws {
+        let w = try EpochSyncWorld(in: tmp, names: ["A", "B", "C"])
+        let a = try w["A"].open()
+        let real = try Vault.writeLeaveNotice(at: w["B"].folder, device: w["B"].keys)
+        // C's key signing a notice that claims B's keys and name: the signature is not B's.
+        var forged = real
+        forged.leave = try w["C"].keys.signing.sign(JoinRequest.leaveMessage(vaultId: a.vaultId, fingerprint: w["B"].fingerprint,
+                                                                              created: real.created,
+                                                                              added: try XCTUnwrap(a.manifest.devices.first { $0.key == w["B"].keys.key }).added))
+        let enc = JSONEncoder()
+        try FileManager.default.createDirectory(at: w["A"].folder.appendingPathComponent("joins"), withIntermediateDirectories: true)
+        try enc.encode(forged).write(to: w["A"].folder.appendingPathComponent("joins/\(forged.fileName)"))
+        XCTAssertEqual(try w["A"].open().leftDevices(), [], "a bad signature")
+        // The right signature of a key the vault does not list.
+        let stranger = EpochSyncDevice("S", root: tmp)
+        var unlisted = stranger.keys.joinRequest(vaultId: a.vaultId, name: "S", kind: "cli")
+        unlisted.leave = try stranger.keys.signing.sign(JoinRequest.leaveMessage(
+            vaultId: a.vaultId, fingerprint: stranger.fingerprint, created: unlisted.created, added: a.manifest.created))
+        try enc.encode(unlisted).write(to: w["A"].folder.appendingPathComponent("joins/\(unlisted.fileName)"))
+        XCTAssertEqual(try w["A"].open().leftDevices(), [])
+        // Home cannot leave; a device the copy does not list cannot write one.
+        XCTAssertThrowsError(try Vault.writeLeaveNotice(at: w["A"].folder, device: w["A"].keys))
+        XCTAssertThrowsError(try Vault.writeLeaveNotice(at: w["A"].folder, device: stranger.keys))
+    }
+
     // MARK: - joins/
 
     func testAJoinRequestReachesHomeThroughATargetAndIsDeletedEverywhereOnceApproved() throws {

@@ -425,6 +425,16 @@ public struct VaultStore: Sendable {
             .appendingPathComponent(id.uuidString.lowercased(), isDirectory: true))
     }
 
+    /// Whether `remove` would not refuse the vault now for being open (no change is made): what a leave notice checks
+    /// before it is sent, so a deletion that cannot happen announces nothing.
+    public func canRemove(_ id: UUID) -> Bool {
+        guard (try? prepare()) != nil,
+              let exclusive = try? FileLock.acquire(openLockURL(id), kind: "open", exclusive: true, deadline: .distantPast,
+                                                   createParent: true, throwOnTimeout: false) else { return false }
+        exclusive.release()
+        return true
+    }
+
     // MARK: - Locks
 
     /// The `VaultFileLock` of vault `id`: every writer of its files on this device takes it.

@@ -108,6 +108,103 @@ extension AppModelSuites {
             await #expect(throws: VaultError.self, "only home renames") { try await phone.renameDevice(phoneID, to: "Mine") }
         }
 
+        /// TestFlight 121: a phone home lists deletes the vault and joins again, by either route (a request that came
+        /// nearby, held in memory, and one in `joins/` that a sync target brought). When its signed leave notice is in home's copy
+        /// the approval replaces the old record: one entry for the device, the new keys listed, the new epoch.
+        @Test func aDeviceThatLeftIsReplacedWhenItJoinsAgainByEitherRoute() async throws {
+            for nearby in [true, false] {
+                let w = try await DeviceWorld.make(others: ["Phone"])
+                let model = try await w.model()
+                defer { model.close() }
+                model.ownerAuthenticator = ScriptedOwnerCheck(.pass)
+                let phone = try #require(w.others["Phone"]?.keys)
+                let old = try #require(model.vault?.manifest.devices.first { $0.id == phone.id })
+                _ = try Vault.writeLeaveNotice(at: try #require(model.vaultURL), device: phone)   // what a sync brings
+                let again = try DeviceKeys.generate().joinRequest(vaultId: try #require(model.vault?.vaultId), name: old.name,
+                                                                  kind: old.kind ?? "cli")
+                if nearby {
+                    model.keepNearbyRequest(again)
+                } else {
+                    let joins = try #require(model.vaultURL).appendingPathComponent("joins/\(again.fileName)")
+                    try JSONEncoder().encode(again).write(to: joins)
+                }
+                #expect(model.existingDevices(like: again).map(\.hasLeft) == [true])
+                let epoch = model.keyEpoch
+                _ = try await model.approveDevice(request: again)
+                let listed = try #require(model.vault?.manifest.devices)
+                #expect(listed.map(\.name) == ["Home iPad", old.name], "one entry for the phone (nearby: \(nearby))")
+                #expect(listed.last?.key == again.key && listed.last?.id != phone.id)
+                #expect(model.keyEpoch > epoch, "the removal is a new epoch")
+            }
+        }
+
+        /// A device deleting its copy tells home (`announceLeaving`) only when it is a listed device that is not home and
+        /// the copy can go: home's keys, and a copy another window has open, write no notice and ask for no Face ID.
+        @Test func aDeviceTellsHomeItLeftOnlyWhenItIsNotHomeAndTheCopyCanGo() async throws {
+            func notices(_ url: URL) -> [String] {
+                ((try? FileManager.default.contentsOfDirectory(atPath: url.appendingPathComponent("joins").path)) ?? [])
+                    .filter { $0.hasSuffix(".join.json") }
+            }
+            for scenario in ["phone", "home", "open"] {
+                let w = try await DeviceWorld.make(others: ["Phone"])
+                let library = try BrowserTests.library()
+                let model = AppModel(deviceStateURL: TS.deviceStateURL())
+                defer { model.close() }
+                model.vaultStore = library.vaultStore
+                let entry = try library.vaultStore.importVault(from: w.url)
+                let keys = MemoryDeviceKeyStore()
+                try await keys.save(scenario == "home" ? w.home : try #require(w.others["Phone"]?.keys), for: entry.vaultId,
+                                    vaultName: "Mine")
+                let lease = scenario == "open" ? try library.vaultStore.lease(entry.vaultId) : nil
+                defer { lease?.release() }
+                await model.announceLeaving(entry.vaultId, store: keys)
+                if scenario == "phone" {
+                    #expect(notices(entry.url).count == 1, "the phone leaves")
+                    #expect(keys.reads == 1)
+                } else {
+                    #expect(notices(entry.url).isEmpty, "\(scenario): nothing is written")
+                    #expect(keys.reads == 0, "\(scenario): Face ID is not asked")
+                }
+            }
+        }
+
+        /// The old entry goes first, then the approval; when the approval fails the old entry is already gone, and the error
+        /// says so (here the request's kind is one no vault takes, which only the approval refuses).
+        @Test func aFailedApprovalAfterTheReplacementSaysTheOldEntryIsGone() async throws {
+            let w = try await DeviceWorld.make(others: ["Phone"])
+            let model = try await w.model()
+            defer { model.close() }
+            model.ownerAuthenticator = ScriptedOwnerCheck(.pass)
+            let phone = try #require(w.others["Phone"]?.keys)
+            let old = try #require(model.vault?.manifest.devices.first { $0.id == phone.id })
+            let again = try DeviceKeys.generate().joinRequest(vaultId: try #require(model.vault?.vaultId), name: old.name, kind: "no-such-kind")
+            model.keepNearbyRequest(again)
+            await #expect(throws: DeviceJoinError.self) { _ = try await model.approveDevice(request: again, replacing: [phone.id]) }
+            #expect(model.vault?.manifest.devices.contains { $0.id == phone.id } == false, "the old entry is gone")
+        }
+
+        /// A name proves nothing: with no notice, an approval replaces nothing unless the owner names the old entry
+        /// (the toggle in Add Device); a stranger's request of the same name is then only a hint on the screen.
+        @Test func aSameNamedDeviceIsReplacedOnlyWhenTheOwnerSaysSo() async throws {
+            let w = try await DeviceWorld.make(others: ["Phone"])
+            let model = try await w.model()
+            defer { model.close() }
+            model.ownerAuthenticator = ScriptedOwnerCheck(.pass)
+            let phone = try #require(w.others["Phone"]?.keys)
+            let old = try #require(model.vault?.manifest.devices.first { $0.id == phone.id })
+            let vaultId = try #require(model.vault?.vaultId)
+            let first = try DeviceKeys.generate().joinRequest(vaultId: vaultId, name: old.name, kind: old.kind ?? "cli")
+            model.keepNearbyRequest(first)
+            #expect(model.existingDevices(like: first).map(\.hasLeft) == [false])
+            _ = try await model.approveDevice(request: first)
+            #expect(model.vault?.manifest.devices.count == 3, "no notice, nothing named: both stay")
+            let second = try DeviceKeys.generate().joinRequest(vaultId: vaultId, name: old.name, kind: old.kind ?? "cli")
+            model.keepNearbyRequest(second)
+            _ = try await model.approveDevice(request: second, replacing: [phone.id])
+            let ids = (model.vault?.manifest.devices ?? []).compactMap { $0.id }
+            #expect(ids.count == 3 && !ids.contains(phone.id) && ids.contains { $0 == String(Hex.encode(second.fingerprint).prefix(8)) })
+        }
+
         @Test func aRemovalStartsANewEpochReopensTheVaultAndShowsInTheHistory() async throws {
             let w = try await DeviceWorld.make(others: ["Phone", "Old Mac"])
             let model = try await w.model()

@@ -221,6 +221,9 @@ extension DeviceJoinError {
             return String(localized: "The root fingerprint is 16 groups of 4 letters and digits (0–9, a–f).")
         case .otherVaultsRoot:
             return String(localized: "That root fingerprint belongs to another vault.")
+        case .replacedButNotApproved(let why):
+            return String(localized: "The old entry of this device was removed, but the approval failed (\(why)). The vault does not list the device now: approve its request again.",
+                          comment: "Add Device: the second step of a device joining again failed; the value is the reason")
         }
     }
 }

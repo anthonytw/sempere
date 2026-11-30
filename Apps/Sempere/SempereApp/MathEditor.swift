@@ -119,7 +119,7 @@ struct MathEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(request.conversion != nil ? "Convert" : request.item == nil ? "Add" : "Done") { save() }
+                    Button(request.conversion != nil ? LocalizedStringKey("Convert") : request.item == nil ? LocalizedStringKey("Add") : LocalizedStringKey("Done")) { save() }
                         .disabled(isEmpty || problem != nil || saving || reading)
                         .help("Save the equation")
                 }

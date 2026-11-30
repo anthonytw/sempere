@@ -265,7 +265,27 @@ public struct AppleModelProvider: ModelProvider {
 
     public func supports(language: String?) -> Bool {
         guard let language else { return true }
-        return SystemLanguageModel.default.supportsLocale(Locale(identifier: language))
+        return Self.languageSupported(language, in: SystemLanguageModel.default.supportedLanguages)
+    }
+
+    /// Whether `tag` ("es", "es-ES", "pt-BR", "zh-Hant-TW") is a language of `supported`, by language code, never by exact
+    /// locale: `supportsLocale` is false for "es-ES" on a device whose Apple Intelligence language is "es-US", though the
+    /// model writes Spanish. Only Chinese also compares the script (Simplified and Traditional are two writings); a tag
+    /// with no script there matches either. This is a first guess: the generation call's own
+    /// `unsupportedLanguageOrLocale` refusal is the authority (the updater skips the note then).
+    public static func languageSupported(_ tag: String, in supported: Set<Locale.Language>) -> Bool {
+        let wanted = Locale.Language(identifier: tag)
+        guard let code = wanted.languageCode else { return false }
+        let same = supported.filter { $0.languageCode == code }
+        guard code == .chinese else { return !same.isEmpty }
+        let script = wanted.script ?? {
+            switch wanted.region?.identifier {
+            case "TW", "HK", "MO": return Locale.Script.hanTraditional
+            default: return nil
+            }
+        }()
+        guard let script else { return !same.isEmpty }
+        return same.contains { $0.script == nil || $0.script == script }
     }
 
     /// The instructions of every call (`InsightsGenerator.promptRevision` 2, tuned by the D16 run).
