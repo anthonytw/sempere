@@ -27,18 +27,22 @@ public struct JoinRequest: Hashable, Sendable {
         self.leave = leave
     }
 
-    /// What a leave notice's signature covers: `leave` ‖ lp(vaultId) ‖ lp(fingerprint hex) ‖ lp(created).
-    public static func leaveMessage(vaultId: UUID, fingerprint: Data, created: String) -> Data {
+    /// What a leave notice's signature covers: `leave` ‖ lp(vaultId) ‖ lp(fingerprint hex) ‖ lp(created) ‖ lp(added),
+    /// `added` being the listed entry's own `added`: a device approved again under the same key has another one, so an
+    /// old notice does not speak for its new life.
+    public static func leaveMessage(vaultId: UUID, fingerprint: Data, created: String, added: String) -> Data {
         var m = LPMessage("sempere/1 leave")
-        m.field(vaultId.uuidString.lowercased()); m.field(Hex.encode(fingerprint)); m.field(created)
+        m.field(vaultId.uuidString.lowercased()); m.field(Hex.encode(fingerprint)); m.field(created); m.field(added)
         return m.bytes
     }
 
-    /// Whether this file is a leave notice whose signature verifies under its own `sign` keys. The caller checks the
-    /// keys are a listed device's; a notice proves nothing about a key the vault does not list.
-    public var leaveVerifies: Bool {
+    /// Whether this file is a leave notice, for the listing that was added `added`, whose signature verifies under its
+    /// own `sign` keys. The caller checks the keys are a listed device's; a notice proves nothing about a key the vault
+    /// does not list.
+    public func leaveVerifies(added: String) -> Bool {
         guard let leave else { return false }
-        return leave.verifies(Self.leaveMessage(vaultId: vaultId, fingerprint: fingerprint, created: created), keys: sign)
+        return leave.verifies(Self.leaveMessage(vaultId: vaultId, fingerprint: fingerprint, created: created, added: added),
+                              keys: sign)
     }
 
     /// The device fingerprint and its id (the file's `<id>`).

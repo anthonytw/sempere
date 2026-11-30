@@ -138,6 +138,36 @@ extension AppModelSuites {
             }
         }
 
+        /// A device deleting its copy tells home (`announceLeaving`) only when it is a listed device that is not home and
+        /// the copy can go: home's keys, and a copy another window has open, write no notice and ask for no Face ID.
+        @Test func aDeviceTellsHomeItLeftOnlyWhenItIsNotHomeAndTheCopyCanGo() async throws {
+            func notices(_ url: URL) -> [String] {
+                ((try? FileManager.default.contentsOfDirectory(atPath: url.appendingPathComponent("joins").path)) ?? [])
+                    .filter { $0.hasSuffix(".join.json") }
+            }
+            for scenario in ["phone", "home", "open"] {
+                let w = try await DeviceWorld.make(others: ["Phone"])
+                let library = try BrowserTests.library()
+                let model = AppModel(deviceStateURL: TS.deviceStateURL())
+                defer { model.close() }
+                model.vaultStore = library.vaultStore
+                let entry = try library.vaultStore.importVault(from: w.url)
+                let keys = MemoryDeviceKeyStore()
+                try await keys.save(scenario == "home" ? w.home : try #require(w.others["Phone"]?.keys), for: entry.vaultId,
+                                    vaultName: "Mine")
+                let lease = scenario == "open" ? try library.vaultStore.lease(entry.vaultId) : nil
+                defer { lease?.release() }
+                await model.announceLeaving(entry.vaultId, store: keys)
+                if scenario == "phone" {
+                    #expect(notices(entry.url).count == 1, "the phone leaves")
+                    #expect(keys.reads == 1)
+                } else {
+                    #expect(notices(entry.url).isEmpty, "\(scenario): nothing is written")
+                    #expect(keys.reads == 0, "\(scenario): Face ID is not asked")
+                }
+            }
+        }
+
         /// A name proves nothing: with no notice, an approval replaces nothing unless the owner names the old entry
         /// (the toggle in Add Device); a stranger's request of the same name is then only a hint on the screen.
         @Test func aSameNamedDeviceIsReplacedOnlyWhenTheOwnerSaysSo() async throws {

@@ -527,12 +527,21 @@ extension AppModelCore {
         let gen = generation
         let lock = vaultWriteLock
         let approving = start
-        let (next, reply) = try await offMain { () throws -> (Vault, [String]) in
-            var v = approving
-            let reply = try Self.withWriteLock(lock) { try v.approveDevice(request) }
-            return (v, reply)
+        let next: Vault, reply: [String]
+        do {
+            (next, reply) = try await offMain { () throws -> (Vault, [String]) in
+                var v = approving
+                let reply = try Self.withWriteLock(lock) { try v.approveDevice(request) }
+                return (v, reply)
+            }
+            try ensureCurrent(gen)
+        } catch {
+            // The old entries are gone already: say so, so the owner approves the request again.
+            if !old.isEmpty, !(error is CancellationError) {
+                throw DeviceJoinError.replacedButNotApproved("\(error)")
+            }
+            throw error
         }
-        try ensureCurrent(gen)
         adoptReopened(next)
         // A device that sent this request nearby gets the approval over the link now; the targets get it with the runs.
         nearbyApproved(request)
@@ -556,10 +565,18 @@ extension AppModelCore {
     /// target that cannot be reached: nothing breaks, the deletion goes on, and home's list keeps the device until the
     /// owner removes it by hand.
     public func announceLeaving(_ vaultID: UUID, store: any DeviceKeyStore) async {
-        guard let entry = syncStore.entry(id: vaultID), await store.hasKeys(for: vaultID),
-              let keys = try? await store.keys(for: vaultID, reason: .leaveVault(vaultName: entry.name)) else { return }
+        // Everything that decides it is read without a prompt first (the copy's list, this device's fingerprint, whether
+        // the copy can be removed at all): Face ID is asked only for a notice that will be written and sent.
+        guard let entry = syncStore.entry(id: vaultID), let mine = await store.fingerprint(for: vaultID),
+              syncStore.canRemove(vaultID) else { return }
         let url = entry.url
-        let wrote = (try? await offMain { (try? Vault.writeLeaveNotice(at: url, device: keys)) != nil }) ?? false
+        let listed = (try? await offMain { () -> Bool in
+            guard let m = (try? Vault.open(at: url))?.manifest else { return false }
+            return m.home != mine && m.devices.contains { $0.fingerprint == mine }
+        }) ?? false
+        guard listed, let keys = try? await store.keys(for: vaultID, reason: .leaveVault(vaultName: entry.name)) else { return }
+        let writeLock = syncStore.writeLock(for: vaultID)
+        let wrote = (try? await offMain { (try? Vault.writeLeaveNotice(at: url, device: keys, lock: writeLock)) != nil }) ?? false
         guard wrote else { return }
         let sessions = syncCoordinator.sessions(of: vaultID)
         guard !sessions.isEmpty else { return }
@@ -567,6 +584,13 @@ extension AppModelCore {
         let timer = Task { try? await Task.sleep(for: Self.leaveAnnouncementTimeout); sessions.forEach { $0.interruptRun() } }
         for run in runs { await run.value }
         timer.cancel()
+    }
+
+    /// Whether removing `location` takes the vault's last place on this device (no other sync target of it is left): only
+    /// then does the device leave the vault, and only then does it say so (`announceLeaving`).
+    public func removesLastPlace(of location: WebDAVLocation) -> Bool {
+        guard let vault = UUID(uuidString: location.vaultId) else { return false }
+        return syncStore.targets.targets(of: vault).allSatisfy { $0.id == location.id }
     }
 
     /// A listed device that looks like a join request (its name and kind), for Add Device's "already in this vault".

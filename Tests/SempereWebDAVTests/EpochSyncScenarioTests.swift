@@ -441,6 +441,24 @@ final class EpochSyncScenarioTests: SyncTestCase {
         XCTAssertEqual(a.replacedDevices(by: request, named: [a.deviceEntry?.id ?? ""]), [], "home is never replaced")
     }
 
+    /// A notice speaks for the listing it was signed under (`added`): a device approved again under the same key is not
+    /// marked left by its old notice.
+    func testAnOldLeaveNoticeDoesNotSpeakForAReapprovedKey() throws {
+        let w = try EpochSyncWorld(in: tmp, names: ["A", "B"])
+        let notice = try Vault.writeLeaveNotice(at: w["B"].folder, device: w["B"].keys)
+        let joins = w["A"].folder.appendingPathComponent("joins")
+        try FileManager.default.createDirectory(at: joins, withIntermediateDirectories: true)
+        let enc = JSONEncoder()
+        try enc.encode(notice).write(to: joins.appendingPathComponent(notice.fileName))
+        var a = try w["A"].open()
+        XCTAssertEqual(a.leftDevices().map(\.id), [w["B"].id], "the notice counts for the listing it was signed under")
+        try a.removeDevices([w["B"].id])
+        try a.approveDevice(w["B"].keys.joinRequest(vaultId: a.vaultId, name: "B", kind: "cli"), added: Date().addingTimeInterval(60))
+        try enc.encode(notice).write(to: joins.appendingPathComponent(notice.fileName))
+        XCTAssertEqual(a.manifest.devices.filter { $0.key == w["B"].keys.key }.count, 1)
+        XCTAssertEqual(try w["A"].open().leftDevices(), [], "the old notice is not the new listing's")
+    }
+
     /// A notice counts only for a listed device, signed by its own keys: planted files do not.
     func testALeaveNoticeOfAnotherKeyOrWithABadSignatureCountsForNothing() throws {
         let w = try EpochSyncWorld(in: tmp, names: ["A", "B", "C"])
@@ -449,7 +467,8 @@ final class EpochSyncScenarioTests: SyncTestCase {
         // C's key signing a notice that claims B's keys and name: the signature is not B's.
         var forged = real
         forged.leave = try w["C"].keys.signing.sign(JoinRequest.leaveMessage(vaultId: a.vaultId, fingerprint: w["B"].fingerprint,
-                                                                              created: real.created))
+                                                                              created: real.created,
+                                                                              added: try XCTUnwrap(a.manifest.devices.first { $0.key == w["B"].keys.key }).added))
         let enc = JSONEncoder()
         try FileManager.default.createDirectory(at: w["A"].folder.appendingPathComponent("joins"), withIntermediateDirectories: true)
         try enc.encode(forged).write(to: w["A"].folder.appendingPathComponent("joins/\(forged.fileName)"))
@@ -458,7 +477,7 @@ final class EpochSyncScenarioTests: SyncTestCase {
         let stranger = EpochSyncDevice("S", root: tmp)
         var unlisted = stranger.keys.joinRequest(vaultId: a.vaultId, name: "S", kind: "cli")
         unlisted.leave = try stranger.keys.signing.sign(JoinRequest.leaveMessage(
-            vaultId: a.vaultId, fingerprint: stranger.fingerprint, created: unlisted.created))
+            vaultId: a.vaultId, fingerprint: stranger.fingerprint, created: unlisted.created, added: a.manifest.created))
         try enc.encode(unlisted).write(to: w["A"].folder.appendingPathComponent("joins/\(unlisted.fileName)"))
         XCTAssertEqual(try w["A"].open().leftDevices(), [])
         // Home cannot leave; a device the copy does not list cannot write one.

@@ -70,7 +70,13 @@ extension Vault {
     ///
     /// - Throws: `deviceNotListed` when the copy does not list the device, `notHome` for home.
     @discardableResult
-    public static func writeLeaveNotice(at url: URL, device: DeviceKeys, created: Date = Date()) throws -> JoinRequest {
+    public static func writeLeaveNotice(at url: URL, device: DeviceKeys, created: Date = Date(),
+                                        lock: VaultFileLock? = nil) throws -> JoinRequest {
+        guard let lock else { return try writeLeaveNoticeUnlocked(at: url, device: device, created: created) }
+        return try lock.withLock { try writeLeaveNoticeUnlocked(at: url, device: device, created: created) }
+    }
+
+    private static func writeLeaveNoticeUnlocked(at url: URL, device: DeviceKeys, created: Date) throws -> JoinRequest {
         let locked = try open(at: url)
         guard let entry = locked.manifest.devices.first(where: { $0.key == device.key && $0.fingerprint == device.fingerprint }) else {
             throw VaultError.deviceNotFound(device.id)
@@ -79,7 +85,7 @@ extension Vault {
             throw VaultError.notHome("the home device cannot leave: hand the home role to another device first")
         }
         let when = RFC3339.string(created)
-        let message = JoinRequest.leaveMessage(vaultId: locked.vaultId, fingerprint: device.fingerprint, created: when)
+        let message = JoinRequest.leaveMessage(vaultId: locked.vaultId, fingerprint: device.fingerprint, created: when, added: entry.added)
         var notice = device.joinRequest(vaultId: locked.vaultId, name: entry.name, kind: entry.kind ?? "cli", created: created)
         notice.leave = try device.signing.sign(message)
         let enc = JSONEncoder()
@@ -95,10 +101,10 @@ extension Vault {
     /// counts for nothing (storage may plant files). Only a hint to the owner and a fast path for the approval of a
     /// device that came back: a device is removed by home, with its own signature (`removeDevices`).
     public func leftDevices() -> [EpochKeyEntry] {
-        let notices = joinFiles().compactMap(\.request).filter { $0.vaultId == vaultId && $0.leave != nil && $0.leaveVerifies }
+        let notices = joinFiles().compactMap(\.request).filter { $0.vaultId == vaultId && $0.leave != nil }
         return manifest.devices.filter { e in
             e.fingerprint != manifest.home
-                && notices.contains { $0.key == e.key && $0.sign == e.sign }
+                && notices.contains { $0.key == e.key && $0.sign == e.sign && $0.leaveVerifies(added: e.added) }
         }
     }
 

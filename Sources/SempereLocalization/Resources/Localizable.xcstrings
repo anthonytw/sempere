@@ -27161,6 +27161,19 @@
         }
       }
     },
+    "The old entry of this device was removed, but the approval failed (%@). The vault does not list the device now: approve its request again." : {
+      "comment" : "Add Device: the second step of a device joining again failed; the value is the reason",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se quitó la entrada anterior de este dispositivo, pero la aprobación falló (%@). La bóveda ya no lista el dispositivo: aprueba su solicitud otra vez."
+          }
+        }
+      }
+    },
     "The old recovery key does not read as a post-quantum key." : {
       "extractionState" : "manual",
       "generatesSymbol" : false,

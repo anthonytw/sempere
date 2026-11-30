@@ -104,4 +104,7 @@ public enum DeviceJoinError: Error, Equatable, Sendable {
     case rootNeeded
     case rootUnreadable
     case otherVaultsRoot
+    /// The device that joined again had its old entries removed, then the approval itself failed: the vault lists
+    /// neither life of it now (`approveFound`).
+    case replacedButNotApproved(String)
 }

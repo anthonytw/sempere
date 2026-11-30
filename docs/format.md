@@ -4254,7 +4254,8 @@ with the public key the identity's. Stock `age -i` reads it as an identity file.
   the id of one a takeover may re-admit: the id names that device's summaries file (§12.5).
 - **Leave notice** (additive; no `features` marker): a device the vault lists, not home, that is deleting its copy
   writes `joins/<id>.join.json` with the request's fields for its own key and one more, `"leave": { "p256", "mldsa65" }`,
-  its signature (as `addSig`, §15.5) over `"sempere/1 leave" ‖ lp(vaultId) ‖ lp(fingerprint hex) ‖ lp(created)`. It
+  its signature (as `addSig`, §15.5) over `"sempere/1 leave" ‖ lp(vaultId) ‖ lp(fingerprint hex) ‖ lp(created) ‖ lp(added)`, `added` being the
+  device's listed entry's `added` (§15.4), so a notice does not speak for a later approval of the same key. It
   travels as a request does. Home counts it only when the key and signing keys are a listed device's and the
   signature verifies; it is a hint (the list shows the device as left) and the one thing that lets home's approval of
   a later request of the same name and kind remove that entry in the same step. It changes nothing by itself: only

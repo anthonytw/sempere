@@ -231,7 +231,8 @@ struct DeviceLeave: ParsableCommand {
             throw CLIError.failure("this machine has no device key for the vault")
         }
         let notice: JoinRequest
-        do { notice = try Vault.writeLeaveNotice(at: url, device: device) } catch VaultError.deviceNotFound {
+        let lock = EpochTargets.store(of: url, vaultId: locked.vaultId)?.writeLock(for: locked.vaultId)
+        do { notice = try Vault.writeLeaveNotice(at: url, device: device, lock: lock) } catch VaultError.deviceNotFound {
             throw CLIError.failure("this machine's key is not on the vault's device list: nothing to leave")
         } catch VaultError.notHome(let why) {
             throw CLIError.failure(why)
