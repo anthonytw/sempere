@@ -33,12 +33,13 @@ struct NearbyLogButtons: View {
                     copied = false
                 }
             }
+            .help("Copy what the nearby link did, to send to the developer")
             .accessibilityIdentifier("\(idPrefix).copyNearbyLog")
             ShareLink(item: text(), subject: Text("Sempere nearby log")) { Label("Share", systemImage: "square.and.arrow.up") }
                 .labelStyle(.iconOnly)
+                .help("Share the nearby log")
                 .accessibilityIdentifier("\(idPrefix).shareNearbyLog")
         }
         .font(.footnote)
-        .help("Copy what the nearby link did, to send to the developer (no notes, keys or words in it)")
     }
 }
