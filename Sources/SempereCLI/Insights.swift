@@ -253,8 +253,8 @@ struct InsightsStatus: ParsableCommand {
         var s = InsightsReader(vault: vault).status(inputs: inputs, me: vault.writerDevice, embedder: providers.embedder)
         let titles = Dictionary(inputs.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         let memo = InsightsFailureMemo.load(from: InsightsFailureMemo.defaultURL(vaultId: vault.vaultId), vault: vault)
-        s.failedNotes = memo.failed(notes: inputs.filter { !$0.deleted && !$0.text.isEmpty }.map { ($0.id, $0.hash) },
-                                    identity: providers.model?.identity).map {
+        s.failedNotes = memo.failed(inputs: inputs, snapshot: InsightsStore(vault: vault).snapshot(),
+                                    language: InsightsSettings.read(vault).language, identity: providers.model?.identity).map {
             InsightsReader.FailedNote(note: $0.note.uuidString.lowercased(), title: titles[$0.note] ?? "", kind: $0.kind.rawValue,
                                       permanent: $0.kind.isPermanent, reason: $0.reason, count: $0.count, at: $0.at)
         }

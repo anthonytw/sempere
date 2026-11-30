@@ -41,7 +41,7 @@ struct InsightsFailedNotesList: View {
                     Text(InsightsText.failure(f.kind)).font(.footnote).foregroundStyle(.secondary)
                     Button("Try Again", systemImage: "arrow.clockwise") { model.retryInsightsFailures(notes: [f.id]) }
                         .font(.footnote)
-                        .disabled(model.insights.mode != .on)
+                        .disabled(model.insights.mode != .on || model.insightsBusy)
                         .accessibilityIdentifier("insights.failed.retry")
                 }
                 .padding(.vertical, 2)

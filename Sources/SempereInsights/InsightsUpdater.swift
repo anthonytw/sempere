@@ -153,6 +153,11 @@ public struct InsightsUpdateReport: Hashable, Sendable, Codable {
     /// first of them failed.
     public var backedOff = 0
     public var backedOffReason: String?
+    /// Notes held back for good for their current text (the model refused them, or they do not fit its context window:
+    /// `InsightsFailureKind.isPermanent`, D31); not in `backedOff`.
+    public var heldPermanent = 0
+    /// The kind of each failure in `failures` that is a note's (by note id).
+    public var failureKinds: [String: InsightsFailureKind] = [:]
     /// Notes this device would summarize but for the 10-minute settle time, or being open in an editor here.
     public var waitingToSettle = 0
     public var waitingOpen = 0
@@ -177,7 +182,9 @@ public enum InsightsPassOutcome: Hashable, Sendable {
     /// This device cannot make summaries (Apple Intelligence off, not ready, not eligible, no model here).
     case modelUnavailable(ModelAvailability?)
     /// Generations failed: how many, and the first one's error.
-    case failed(count: Int, reason: String)
+    case failed(count: Int, kind: InsightsFailureKind)
+    /// Notes the model refused (or that do not fit it) stay as they are until their text changes or the owner asks (D31).
+    case heldPermanent(Int)
     /// Notes wait after failing earlier (the memo's back-off), and why the first of them failed.
     case backedOff(count: Int, reason: String?)
     /// Notes edited in the last 10 minutes wait to settle.
@@ -205,9 +212,12 @@ public enum InsightsPassOutcome: Hashable, Sendable {
         // Notes only (failures are keyed by note id or by topic scope name): a topic that failed is no note's failure.
         var failures: [String: String] = [:]
         for r in reports { failures.merge(r.failures.filter { UUID(uuidString: $0.key) != nil }) { a, _ in a } }
-        if let first = failures.keys.sorted().first, let why = failures[first] { return .failed(count: failures.count, reason: why) }
+        var kinds: [String: InsightsFailureKind] = [:]
+        for r in reports { kinds.merge(r.failureKinds) { a, _ in a } }
+        if let first = failures.keys.sorted().first { return .failed(count: failures.count, kind: kinds[first] ?? .transient) }
         if !last.unsupportedLanguages.isEmpty { return .languageUnsupported(last.unsupportedLanguages.keys.sorted()) }
         if last.backedOff > 0 { return .backedOff(count: last.backedOff, reason: last.backedOffReason) }
+        if last.heldPermanent > 0 { return .heldPermanent(last.heldPermanent) }
         if last.waitingToSettle > 0 { return .waitingToSettle(last.waitingToSettle) }
         if last.waitingOpen > 0 { return .noteOpen(last.waitingOpen) }
         return .nothingToDo
@@ -297,8 +307,12 @@ public struct InsightsUpdater: Sendable {
             let open = Set(policyNotes.filter(\.open).map(\.id))
             for case .generate(let id) in unheld where !planned.contains(id) {
                 if let until = backoff[id], until > o.now {
-                    report.backedOff += 1
-                    if report.backedOffReason == nil { report.backedOffReason = memo.reason(note: id) }
+                    if until == .distantFuture {
+                        report.heldPermanent += 1
+                    } else {
+                        report.backedOff += 1
+                        if report.backedOffReason == nil { report.backedOffReason = memo.reason(note: id) }
+                    }
                 } else if open.contains(id) {
                     report.waitingOpen += 1
                 } else {
@@ -306,6 +320,9 @@ public struct InsightsUpdater: Sendable {
                 }
             }
             if report.backedOff > 0 { report.notes.append("\(report.backedOff) notes backed off (failed earlier; --force to retry)") }
+            if report.heldPermanent > 0 {
+                report.notes.append("\(report.heldPermanent) notes refused by the model or too long for it (not asked again until their text changes; --force to retry)")
+            }
         }
         let byId = Dictionary(uniqueKeysWithValues: inputs.map { ($0.id, $0) })
         let merger = InsightsNotes.merger(inputs)
@@ -359,6 +376,7 @@ public struct InsightsUpdater: Sendable {
                     // A cancellation is not the note's failure: no back-off, and the run stops.
                     if error is CancellationError || Task.isCancelled { generations -= 1; cancelled = true; break planLoop }
                     report.failures[id.uuidString.lowercased()] = "\(error)"
+                    report.failureKinds[id.uuidString.lowercased()] = InsightsFailureKind.classify(error)
                     memo.record(note: id, hash: note.hash, identity: model.identity, error: error, now: o.now)
                 }
             case .embed(let id):

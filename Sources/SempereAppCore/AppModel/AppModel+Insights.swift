@@ -109,8 +109,6 @@ public struct InsightsFailedNote: Equatable, Sendable, Identifiable {
     /// How many times it failed for this text.
     public var count: Int
     public var at: Date
-    /// The error's words as the model gave them (English; not localized, shown only as detail).
-    public var detail: String?
 }
 
 /// What Settings and the note views read (observed: `AppModel.insights`).
@@ -423,12 +421,13 @@ extension AppModelCore {
             let mode = Vault.insightsMode(of: file)
             guard mode == .on else { return (settings, mode, nil, InsightsIndex(), nil, []) }
             let inputs = InsightsNotes.inputs(vault, summaries: summaries)
+            let snapshot = InsightsStore(vault: vault).snapshot()
             var failed: [InsightsFailureMemo.Failed] = []
             if let memoURL, let identity {
-                let current = inputs.filter { !$0.deleted && !$0.text.isEmpty }.map { ($0.id, $0.hash) }
-                failed = InsightsFailureMemo.load(from: memoURL, vault: vault).failed(notes: current, identity: identity)
+                failed = InsightsFailureMemo.load(from: memoURL, vault: vault)
+                    .failed(inputs: inputs, snapshot: snapshot, language: settings.language, identity: identity)
             }
-            let reader = InsightsReader(vault: vault, snapshot: InsightsStore(vault: vault).snapshot(), settings: settings)
+            let reader = InsightsReader(vault: vault, snapshot: snapshot, settings: settings)
             let status = reader.status(inputs: inputs, me: me, embedder: embedder)
             guard !unchanged else { return (settings, mode, status, nil, nil, failed) }
             return (settings, mode, status, Self.buildInsightsIndex(reader: reader, inputs: inputs, me: me, embedder: embedder,
@@ -446,7 +445,7 @@ extension AppModelCore {
         insights.status = result.2
         let titles = Dictionary(summaries.map { ($0.id, displayTitle($0)) }, uniquingKeysWith: { a, _ in a })
         insights.failedNotes = result.5.map {
-            InsightsFailedNote(id: $0.note, title: titles[$0.note] ?? "", kind: $0.kind, count: $0.count, at: $0.at, detail: $0.reason)
+            InsightsFailedNote(id: $0.note, title: titles[$0.note] ?? "", kind: $0.kind, count: $0.count, at: $0.at)
         }
         if let index = result.3 {
             insightsIndex = index
@@ -724,18 +723,30 @@ extension AppModelCore {
     }
 
     /// "Try Again" on the failure list (D31): forgets this device's remembered failures of `notes` (nil: every note) and
-    /// asks the model again now: one note's own pass, or a "Process Now" for all.
+    /// asks the model again: each note by a pass of its own that forces past the back-off (queued behind a running pass,
+    /// whose own copy of the memo may still hold the entry), or a "Process Now" for all (the screen disables it while a
+    /// pass runs). The memo file is read and written off the main actor.
     public func retryInsightsFailures(notes: [UUID]? = nil) {
         guard let vault, insights.mode == .on, let url = insightsFailureMemoURL else { return }
-        var memo = InsightsFailureMemo.load(from: url, vault: vault)
-        guard memo.forget(notes: notes.map(Set.init)) > 0 else { return }
-        try? memo.save(to: url, vault: vault)
+        let gen = generation
         let gone = Set(notes ?? insights.failedNotes.map(\.id))
         insights.failedNotes.removeAll { gone.contains($0.id) }
-        if let notes {
-            for n in notes { requestNoteInsights(n, redo: false) }
-        } else {
-            requestInsightsPass(force: true)
+        Task { @MainActor [weak self] in
+            let result = await Self.insightsOffMain { () -> (Int, (any Error)?) in
+                var memo = InsightsFailureMemo.load(from: url, vault: vault)
+                let n = memo.forget(notes: notes.map(Set.init))
+                guard n > 0 else { return (0, nil) }
+                do { try memo.save(to: url, vault: vault) } catch { return (n, error) }
+                return (n, nil)
+            }
+            guard let self, self.generation == gen else { return }
+            if let error = result.1 { self.insights.problem = .failed(self.services.describeError(error)) }
+            guard result.0 > 0 else { return }
+            if let notes {
+                for n in notes { self.requestNoteInsights(n, redo: true) }
+            } else {
+                self.requestInsightsPass(force: true)
+            }
         }
     }
 
@@ -1019,7 +1030,7 @@ extension AppModelCore {
             guard generation == gen else { break }
             reports.append(report)
             insights.progress?.advance(by: report.generated.count)
-            insights.progress?.skip(report.refusedMidPass)
+            // (counted below with the failures: they leave the pass's total too, so the bar still reaches its end)
             insights.lastReport = report
             insights.problem = nil
             // Read again once the pass pauses (each refresh reads every sidecar; not after every run of a long pass).
@@ -1033,6 +1044,7 @@ extension AppModelCore {
             // not seen before in this pass counts as progress, so a memo that cannot be kept cannot loop.
             let newFailures = Set(report.failures.keys.filter { UUID(uuidString: $0) != nil }).subtracting(failedInPass)
             failedInPass.formUnion(newFailures)
+            insights.progress?.skip(report.refusedMidPass + failedInPass.count)
             if report.generated.isEmpty && report.topics.isEmpty && newFailures.isEmpty { break }
             // A redo makes the note's insights once: the next run would find them current only by not being forced.
             if note != nil && redo { break }

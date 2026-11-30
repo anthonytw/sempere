@@ -75,12 +75,12 @@ enum InsightsText {
     static func outcome(_ o: InsightsPassOutcome) -> String {
         switch o {
         case .modelUnavailable(let a): return modelReason(a)
-        case .failed(let count, let reason):
-            return String(localized: "\(count) notes could not be summarized: \(reason)", comment: "Note Insights pass outcome; %@ is the first error")
-        case .backedOff(let count, let reason?):
-            return String(localized: "\(count) notes are waiting after an earlier failure: \(reason). Process Now tries them again.",
-                          comment: "Note Insights pass outcome; %@ is the first error")
-        case .backedOff(let count, nil):
+        case .failed(let count, let kind):
+            return String(localized: "\(count) notes could not be summarized: \(failure(kind))", comment: "Note Insights pass outcome; %@ is why the first one failed")
+        case .heldPermanent(let count):
+            return String(localized: "\(count) notes could not be summarized and are not asked again unless they change. See the list below to try them again.",
+                          comment: "Note Insights pass outcome")
+        case .backedOff(let count, _):
             return String(localized: "\(count) notes are waiting after an earlier failure. Process Now tries them again.",
                           comment: "Note Insights pass outcome")
         case .languageUnsupported(let tags): return languageUnsupported(tags)

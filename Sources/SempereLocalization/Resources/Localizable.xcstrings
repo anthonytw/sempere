@@ -1982,6 +1982,55 @@
         }
       }
     },
+    "%lld notes could not be summarized and are not asked again unless they change. See the list below to try them again." : {
+      "comment" : "Note Insights pass outcome",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld note could not be summarized and is not asked again unless it changes. See the list below to try it again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notes could not be summarized and are not asked again unless they change. See the list below to try them again."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se pudieron resumir %lld de notas y no se vuelven a intentar a menos que cambien. Mira la lista de abajo para reintentarlas."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se pudo resumir %lld nota y no se vuelve a intentar a menos que cambie. Mira la lista de abajo para reintentarla."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se pudieron resumir %lld notas y no se vuelven a intentar a menos que cambien. Mira la lista de abajo para reintentarlas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes could not be summarized: %@" : {
       "comment" : "Note Insights pass outcome; %@ is the first error",
       "extractionState" : "manual",

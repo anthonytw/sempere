@@ -34,6 +34,8 @@ public enum InsightsWords {
 /// Chunking for the model's context window (design §4 step 1): about 3.5 characters per token; one call up to ~330
 /// words, else ~450-word chunks at paragraph, then sentence boundaries, plus a merge call [M: 1247 words in 3 chunks].
 public enum InsightsChunker {
+    /// Bump with any change to how text is cut: failures remembered under an older cut are asked again (D31).
+    public static let revision = 1
     public static let singleCallWords = 330
     public static let chunkWords = 450
     public static let charactersPerToken = 3.5

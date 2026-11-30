@@ -6,6 +6,22 @@ import Testing
 struct InsightsPassProgressTests {
     let start = Date(timeIntervalSince1970: 1_000_000)
 
+    /// Notes that failed leave the pass's total (like language skips), so the bar ends full (D31).
+    @Test func failedNotesLeaveTheTotalSoTheBarReachesItsEnd() {
+        var p = InsightsPassProgress(total: 23, started: start)
+        p.advance(by: 19)
+        p.skip(4)
+        #expect(p.total == 19 && p.done == 19 && p.fraction == 1)
+        // The count is cumulative: a later run's report with the same failures changes nothing; a new failure shrinks it.
+        p.skip(4)
+        #expect(p.total == 19)
+        var q = InsightsPassProgress(total: 23, started: start)
+        q.skip(4)
+        q.advance(by: 4)
+        #expect(q.total == 19 && q.fraction == 4.0 / 19)
+        #expect(q.estimatedRemaining(at: start.addingTimeInterval(40)) == 150, "rate from the notes made, over the notes left")
+    }
+
     @Test func theEstimateWaitsForAFewNotesAndUsesTheAverage() {
         var p = InsightsPassProgress(total: 10, started: start)
         let at = start.addingTimeInterval(60)

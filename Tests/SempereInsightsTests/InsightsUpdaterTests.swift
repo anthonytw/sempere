@@ -202,7 +202,10 @@ final class InsightsUpdaterTests: TempDirTestCase {
         let second = try await runRefusing(at: now.addingTimeInterval(3600))
         XCTAssertEqual(second.failures.count, 0, "not asked again the next hour")
         XCTAssertEqual(refusing.calls, 1)
-        XCTAssertTrue(second.notes.contains("1 notes backed off (failed earlier; --force to retry)"), "\(second.notes)")
+        XCTAssertEqual(second.backedOff, 0, "a permanent hold is not a back-off (its message says Process Now retries)")
+        XCTAssertEqual(second.heldPermanent, 1)
+        XCTAssertEqual(InsightsPassOutcome.of([second], availability: .available), .heldPermanent(1))
+        XCTAssertTrue(second.notes.contains { $0.contains("not asked again until their text changes") }, "\(second.notes)")
         _ = try await runRefusing(at: now.addingTimeInterval(InsightsFailureMemo.refusedFor + 60))
         XCTAssertEqual(refusing.calls, 1, "a guardrail refusal is permanent for the text (D31): never asked again after a month")
         _ = try await runRefusing(at: now.addingTimeInterval(InsightsFailureMemo.refusedFor + 120), force: true)
@@ -283,7 +286,8 @@ final class InsightsUpdaterTests: TempDirTestCase {
         let calls = model.log.count
         let second = try await go()
         XCTAssertEqual(model.log.count, calls, "no model call: the refused note waits")
-        XCTAssertEqual(second.backedOff, 1)
+        XCTAssertEqual(second.heldPermanent, 1)
+        XCTAssertEqual(second.backedOff, 0)
         // Its text changes: asked at once, and made.
         var changed = try inputs()
         let i = try XCTUnwrap(changed.firstIndex { $0.id == bad })
@@ -292,6 +296,49 @@ final class InsightsUpdaterTests: TempDirTestCase {
         let third = try await go(changed)
         XCTAssertEqual(third.generated, [bad.uuidString.lowercased()])
         XCTAssertTrue(InsightsFailureMemo.load(from: memoURL, vault: vault).notes.isEmpty)
+    }
+
+    /// The list leaves out notes some device already summarized for this text (nothing is missing there).
+    func testTheFailedListLeavesOutNotesAnotherSummaryCovers() async throws {
+        let covered = try note("Covered", Self.physics[0]), missing = try note("Missing", Self.physics[1])
+        try enable()
+        _ = try await run()   // both summarized
+        let ins = try inputs()
+        let id = FakeModelProvider().identity
+        var memo = InsightsFailureMemo()
+        for n in ins where n.id == covered || n.id == missing {
+            memo.record(note: n.id, hash: n.hash, identity: id, error: InsightsProviderError.refused("a guardrail"), now: now)
+        }
+        let snapshot = InsightsStore(vault: vault).snapshot()
+        XCTAssertEqual(memo.failed(inputs: ins, snapshot: snapshot, language: nil, identity: id).count, 0, "both are covered")
+        let bare = InsightsStore(vault: vault).snapshot(notes: [])
+        XCTAssertEqual(Set(memo.failed(inputs: ins, snapshot: bare, language: nil, identity: id).map(\.note)), [covered, missing])
+    }
+
+    /// A note is refused for good only when every one of its chunks was; one chunk failing another way is a retry later.
+    func testAMultiChunkNoteIsAGuardrailOnlyWhenEveryChunkWasRefused() async throws {
+        func sentence(_ i: Int, _ mark: String) -> String {
+            (["Lecture \(i) covers \(mark) damping resonance amplitude frequency"] + (0..<24).map { "term\($0 + i)" }).joined(separator: " ") + "."
+        }
+        func text(_ marks: [Int: String]) -> String { (0..<60).map { sentence($0, marks[$0] ?? "") }.joined(separator: " ") }
+        func attempt(_ t: String, _ s: FakeModelProvider.Script) async -> Error? {
+            do {
+                _ = try await InsightsGenerator.generate(text: t, hash: InsightsText.hash(t), language: "en", model: FakeModelProvider(s), merger: nil)
+                return nil
+            } catch { return error }
+        }
+        var s = FakeModelProvider.Script()
+        s.refuseTextsContaining = ["RefMark"]
+        s.failTextsContaining = ["FailMark"]
+        // Every chunk refused.
+        let all = Dictionary(uniqueKeysWithValues: (0..<60).map { ($0, "RefMark") })
+        let allError = await attempt(text(all), s)
+        XCTAssertEqual(InsightsFailureKind.classify(try XCTUnwrap(allError)), .guardrail)
+        // One chunk refused, another failing otherwise, and none left: transient.
+        var mixed = all
+        for i in 0..<30 { mixed[i] = "FailMark" }
+        let mixedError = await attempt(text(mixed), s)
+        XCTAssertEqual(InsightsFailureKind.classify(try XCTUnwrap(mixedError)), .transient)
     }
 
     func testEmbeddingsOnlyWithoutAModel() async throws {

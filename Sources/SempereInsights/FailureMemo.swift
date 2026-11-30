@@ -102,7 +102,10 @@ public struct InsightsFailureMemo: Codable, Hashable, Sendable {
         topics = try c.decodeIfPresent([String: Entry].self, forKey: .topics) ?? [:]
     }
 
-    public static func key(_ identity: GenerationIdentity) -> String { "\(identity.model) \(identity.os) \(identity.prompt)" }
+    /// The failure key: the model identity plus the chunker's revision (D31: a changed chunker may make a note fit).
+    public static func key(_ identity: GenerationIdentity) -> String {
+        "\(identity.model) \(identity.os) \(identity.prompt) c\(InsightsChunker.revision)"
+    }
 
     static let purpose = "insights-failures"
     static let magic: [UInt8] = Array("SMPF".utf8) + [0x01]
@@ -183,6 +186,19 @@ public struct InsightsFailureMemo: Codable, Hashable, Sendable {
 
     /// Why `note` first failed, when the memo has it.
     public func reason(note: UUID) -> String? { notes[note.uuidString.lowercased()]?.reason }
+
+    /// The notes this device failed on for their current text, leaving out deleted and empty notes and those any device
+    /// (this one included) already holds a summary of for this text and insight language: another device made them, so
+    /// nothing is missing (the screen and `insights status` list these).
+    public func failed(inputs: [InsightsNoteInput], snapshot: InsightsSnapshot, language: String?,
+                       identity: GenerationIdentity?) -> [Failed] {
+        let live = inputs.filter { n in
+            !n.deleted && !n.text.isEmpty && !(snapshot.notes[n.id] ?? [:]).values.contains { f in
+                f.gen.map { $0.hash == n.hash && $0.outLang == language } == true
+            }
+        }
+        return failed(notes: live.map { ($0.id, $0.hash) }, identity: identity)
+    }
 
     /// Forgets `note` (it was generated).
     public mutating func clear(note: UUID) { notes[note.uuidString.lowercased()] = nil }

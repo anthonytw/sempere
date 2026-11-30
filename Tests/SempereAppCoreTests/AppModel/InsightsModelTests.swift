@@ -316,6 +316,38 @@ extension AppModelSuites {
             #expect(await TS.waitUntil { model.insights.failedNotes.isEmpty })
         }
 
+        /// Try Again while a pass runs: the running updater saves its own copy of the memo (the entry comes back), so the
+        /// note's pass is forced past the back-off and still ends with the note asked.
+        @Test func tryAgainWhileAPassRunsStillAsksTheNote() async throws {
+            let power = Power()
+            power.on = false
+            var script = FakeModelProvider.Script()
+            script.refuseTextsContaining = ["Refusalmarker"]
+            let provider = FakeModelProvider(script)
+            let model = try await model(power: power, model: provider, embedder: false)
+            await model.setInsightsEnabled(true)
+            #expect(await TS.waitUntil(timeout: .seconds(30)) { model.insightsRuntime.pass == nil })
+            let bad = try await note(model, "Bad", "Refusalmarker. " + Self.physics[0])
+            #expect(await TS.waitUntil { model.notes.contains { $0.id == bad } })
+            _ = await model.runInsightsPass(batch: 4, ignorePower: true, forced: true)
+            #expect(await TS.waitUntil { model.insights.failedNotes.map(\.id) == [bad] })
+            let calls = provider.log.count
+            provider.update { $0.refuseTextsContaining = [] }
+            // A pass holds the slot (a stand-in for a long one) while Try Again is tapped.
+            let vault = try #require(model.vault)
+            let url = try #require(model.insightsFailureMemoURL)
+            let stale = InsightsFailureMemo.load(from: url, vault: vault)
+            final class Gate: @unchecked Sendable { var open = false }
+            let gate = Gate()
+            _ = model.occupyInsightsSlot(regeneration: false) { while !gate.open { await Task.yield() }; return false }
+            model.retryInsightsFailures(notes: [bad])
+            #expect(await TS.waitUntil { model.insightsRuntime.dueNotes.contains { $0.note == bad } })
+            try stale.save(to: url, vault: vault)   // the running pass writes its copy back: the entry is there again
+            gate.open = true
+            #expect(await TS.waitUntil(timeout: .seconds(30)) { provider.log.count > calls && model.insightsRuntime.pass == nil })
+            #expect(await TS.waitUntil { model.insights.failedNotes.isEmpty })
+        }
+
         @Test func processNowOnADeviceThatCannotSummarizeSaysSo() async throws {
             let power = Power()
             power.on = false
