@@ -316,7 +316,7 @@ final class InsightsPipelineTests: XCTestCase {
         }
     }
 
-    func testCancellationStopsAndARefusalIsTheErrorKept() async throws {
+    func testCancellationStopsAndARefusalIsKeptOnlyWhenEveryChunkWasRefused() async throws {
         final class Scripted: ModelProvider, @unchecked Sendable {
             let errors: [Error]
             var i = 0
@@ -338,6 +338,11 @@ final class InsightsPipelineTests: XCTestCase {
         let refusedFirst = Scripted([InsightsProviderError.refused("a guardrail"), InsightsProviderError.failed("x")])
         do {
             _ = try await InsightsGenerator.generate(text: text, hash: hash, language: "en", model: refusedFirst, merger: nil)
+            XCTFail("no part left")
+        } catch InsightsProviderError.failed {} // a mix of a refusal and another failure is not refused for good (D31)
+        let allRefused = Scripted([InsightsProviderError.refused("a guardrail")])
+        do {
+            _ = try await InsightsGenerator.generate(text: text, hash: hash, language: "en", model: allRefused, merger: nil)
             XCTFail("no part left")
         } catch InsightsProviderError.refused {}
         let cancelled = Scripted([CancellationError()])

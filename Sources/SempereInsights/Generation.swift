@@ -69,6 +69,7 @@ public enum InsightsGenerator {
         // 5,000-word PDF lost everything to one chunk); with no part left, its error stands.
         var parts: [ModelExtraction] = []
         var lastError: Error?
+        var refusals = 0
         for c in chunks {
             do {
                 do { parts.append(try await model.extract(c, language: language)) } catch InsightsProviderError.contextOverflow
@@ -82,11 +83,14 @@ public enum InsightsGenerator {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                // A refusal is the answer to keep (the failure memo backs a refused note off longer).
-                if case InsightsProviderError.refused? = lastError {} else { lastError = error }
+                // A note is refused (permanent) only when every chunk was; a mix is a failure to try again (D31).
+                if case InsightsProviderError.refused = error { refusals += 1 } else { lastError = error }
             }
         }
-        if parts.isEmpty, let lastError { throw lastError }
+        if parts.isEmpty {
+            if let lastError { throw lastError }
+            if refusals > 0 { throw InsightsProviderError.refused("a guardrail") }
+        }
         return parts.count == 1 ? parts[0] : try await model.merge(parts, language: language)
     }
 

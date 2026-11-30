@@ -274,6 +274,80 @@ extension AppModelSuites {
             #expect(model.insights.passOutcome == nil)
         }
 
+        /// D31 (TestFlight 1.4.0): a batch whose every note the model refused ended the pass ("4 notes could not be
+        /// summarized") with the notes behind them untouched. The failures are the memo's now: the pass goes on through every
+        /// note, lists the failures at the end, never asks a refused note again, and "Try Again" asks once more.
+        @Test func aFailedBatchDoesNotEndTheProcessNowPass() async throws {
+            let power = Power()
+            power.on = false
+            var script = FakeModelProvider.Script()
+            script.refuseTextsContaining = ["Refusalmarker"]
+            let provider = FakeModelProvider(script)
+            let model = try await model(power: power, model: provider, embedder: false)
+            await model.setInsightsEnabled(true)
+            #expect(await TS.waitUntil(timeout: .seconds(30)) { model.insightsRuntime.pass == nil })
+            // Five refused notes, newer (they come first in a pass: a whole batch of four fails), then four good ones.
+            var refused: [UUID] = []
+            for i in 0..<5 { refused.append(try await note(model, "Refused \(i)", "Refusalmarker \(i). " + Self.physics[0], age: 3600)) }
+            var good: [UUID] = []
+            for (i, t) in (Self.physics + [Self.bread[0]]).enumerated() { good.append(try await note(model, "Good \(i)", t, age: 7200)) }
+            #expect(await TS.waitUntil { (refused + good).allSatisfy { id in model.notes.contains { $0.id == id } } })
+            let pass = await model.runInsightsPass(batch: 4, ignorePower: true, forced: true)
+            #expect(Set(pass.reports.flatMap(\.generated)) == Set(good.map { $0.uuidString.lowercased() }), "every note behind the failures was made")
+            #expect(Set(pass.reports.flatMap { $0.failures.keys }) == Set(refused.map { $0.uuidString.lowercased() }))
+            #expect(!pass.remains)
+            #expect(model.insights.lastStop == .finished)
+            #expect(await TS.waitUntil { model.insights.failedNotes.count == 5 })
+            #expect(Set(model.insights.failedNotes.map(\.id)) == Set(refused))
+            #expect(model.insights.failedNotes.allSatisfy { $0.kind == .guardrail && !$0.title.isEmpty })
+            // Process Now again: the refused notes are not asked again.
+            let calls = provider.log.count
+            _ = await model.runInsightsPass(batch: 4, ignorePower: true, forced: true)
+            #expect(provider.log.count == calls)
+            #expect(model.insights.failedNotes.count == 5)
+            // Try Again for one note: asked once more (it is refused again), the others stay.
+            let one = refused[0]
+            model.retryInsightsFailures(notes: [one])
+            #expect(await TS.waitUntil(timeout: .seconds(30)) { provider.log.count == calls + 1 && model.insightsRuntime.pass == nil })
+            // The model lets the text through now; Try Again for all.
+            provider.update { $0.refuseTextsContaining = [] }
+            model.retryInsightsFailures(notes: nil)
+            #expect(await TS.waitUntil(timeout: .seconds(30)) { model.insightsRuntime.pass == nil && model.insights.status?.processed == 9 })
+            #expect(await TS.waitUntil { model.insights.failedNotes.isEmpty })
+        }
+
+        /// Try Again while a pass runs: the running updater saves its own copy of the memo (the entry comes back), so the
+        /// note's pass is forced past the back-off and still ends with the note asked.
+        @Test func tryAgainWhileAPassRunsStillAsksTheNote() async throws {
+            let power = Power()
+            power.on = false
+            var script = FakeModelProvider.Script()
+            script.refuseTextsContaining = ["Refusalmarker"]
+            let provider = FakeModelProvider(script)
+            let model = try await model(power: power, model: provider, embedder: false)
+            await model.setInsightsEnabled(true)
+            #expect(await TS.waitUntil(timeout: .seconds(30)) { model.insightsRuntime.pass == nil })
+            let bad = try await note(model, "Bad", "Refusalmarker. " + Self.physics[0])
+            #expect(await TS.waitUntil { model.notes.contains { $0.id == bad } })
+            _ = await model.runInsightsPass(batch: 4, ignorePower: true, forced: true)
+            #expect(await TS.waitUntil { model.insights.failedNotes.map(\.id) == [bad] })
+            let calls = provider.log.count
+            provider.update { $0.refuseTextsContaining = [] }
+            // A pass holds the slot (a stand-in for a long one) while Try Again is tapped.
+            let vault = try #require(model.vault)
+            let url = try #require(model.insightsFailureMemoURL)
+            let stale = InsightsFailureMemo.load(from: url, vault: vault)
+            final class Gate: @unchecked Sendable { var open = false }
+            let gate = Gate()
+            _ = model.occupyInsightsSlot(regeneration: false) { while !gate.open { await Task.yield() }; return false }
+            model.retryInsightsFailures(notes: [bad])
+            #expect(await TS.waitUntil { model.insightsRuntime.dueNotes.contains { $0.note == bad } })
+            try stale.save(to: url, vault: vault)   // the running pass writes its copy back: the entry is there again
+            gate.open = true
+            #expect(await TS.waitUntil(timeout: .seconds(30)) { provider.log.count > calls && model.insightsRuntime.pass == nil })
+            #expect(await TS.waitUntil { model.insights.failedNotes.isEmpty })
+        }
+
         @Test func processNowOnADeviceThatCannotSummarizeSaysSo() async throws {
             let power = Power()
             power.on = false

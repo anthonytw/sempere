@@ -18,6 +18,11 @@ public final class FakeModelProvider: ModelProvider, @unchecked Sendable {
         public var invented: [String] = []
         /// The first `failures` calls throw `failed`.
         public var failures = 0
+        /// `extract` calls whose text contains any of these throw `refused` (a guardrail: "may contain unsafe content"),
+        /// whenever they are made: one note's text is refused, the others are not.
+        public var refuseTextsContaining: [String] = []
+        /// The same, throwing the transient `failed`.
+        public var failTextsContaining: [String] = []
         /// Calls whose text has more estimated tokens than this throw `contextOverflow`.
         public var overflowAbove: Int?
         /// Languages it does not support (BCP 47 primary tags).
@@ -47,6 +52,9 @@ public final class FakeModelProvider: ModelProvider, @unchecked Sendable {
 
     public init(_ script: Script = Script()) { self.script = script }
 
+    /// Changes the script between passes (a test lets a refused text through, or makes it fail).
+    public func update(_ edit: (inout Script) -> Void) { lock.withLock { edit(&script) } }
+
     public var identity: GenerationIdentity { lock.withLock { script.identity } }
     public var availability: ModelAvailability { lock.withLock { script.availability } }
     public var contextTokens: Int { 8192 }
@@ -70,6 +78,14 @@ public final class FakeModelProvider: ModelProvider, @unchecked Sendable {
         // As Apple's model: a call in a language it does not support is refused (`unsupportedLanguageOrLocale`).
         if let language, !supports(language: language) || lock.withLock({ script.refusedLanguages.contains(InsightsLanguage.primary(language)) }) {
             throw InsightsProviderError.unsupportedLanguage(language)
+        }
+        if lock.withLock({ script.refuseTextsContaining.contains { text.contains($0) } }) {
+            lock.withLock { calls += 1; log.append("extract") }
+            throw InsightsProviderError.refused("a guardrail")
+        }
+        if lock.withLock({ script.failTextsContaining.contains { text.contains($0) } }) {
+            lock.withLock { calls += 1; log.append("extract") }
+            throw InsightsProviderError.failed("scripted failure")
         }
         try begin("extract", tokens: InsightsChunker.tokens(text))
         let s = lock.withLock { script }

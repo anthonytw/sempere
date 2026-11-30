@@ -603,12 +603,13 @@ final class InsightsEveryDeviceTests: TempDirTestCase {
         }
         XCTAssertEqual(second.failures, [:], "failed during this pass: not asked again in its next run")
         XCTAssertEqual(second.backedOff, 1)
-        guard case .failed(let count, let reason)? = InsightsPassOutcome.of([first, second], availability: .available) else {
+        guard case .failed(let count, let kind)? = InsightsPassOutcome.of([first, second], availability: .available) else {
             return XCTFail("a failed outcome")
         }
         XCTAssertEqual(count, 1)
-        XCTAssertTrue(reason.contains("scripted failure"), reason)
-        XCTAssertEqual(InsightsFailureMemo.load(from: memoURL, vault: b).reason(note: try inputs()[0].id), reason, "the first error is kept")
+        XCTAssertEqual(kind, .transient)
+        XCTAssertTrue(InsightsFailureMemo.load(from: memoURL, vault: b).reason(note: try inputs()[0].id)?.contains("scripted failure") == true,
+                      "the first error is kept")
     }
 
     func testOutcomes() {
@@ -629,7 +630,8 @@ final class InsightsEveryDeviceTests: TempDirTestCase {
         XCTAssertEqual(InsightsPassOutcome.of([r], availability: .available), .nothingToDo, "a topic's failure is no note's")
         let note = UUID().uuidString.lowercased()
         r.failures[note] = "boom"
-        XCTAssertEqual(InsightsPassOutcome.of([r], availability: .available), .failed(count: 1, reason: "boom"))
+        r.failureKinds[note] = .guardrail
+        XCTAssertEqual(InsightsPassOutcome.of([r], availability: .available), .failed(count: 1, kind: .guardrail))
         r.topics = ["tag:x"]
         XCTAssertNil(InsightsPassOutcome.of([r], availability: .available))
     }

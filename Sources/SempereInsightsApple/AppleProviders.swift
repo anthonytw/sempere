@@ -432,12 +432,14 @@ public struct AppleModelProvider: ModelProvider {
             if case .exceededContextWindowSize = e { throw InsightsProviderError.contextOverflow }
             if case .unsupportedLanguageOrLocale = e { throw InsightsProviderError.unsupportedLanguage("") }
             if case .guardrailViolation = e { throw InsightsProviderError.refused("a guardrail") }
+            if case .refusal = e { throw InsightsProviderError.refused("a refusal") }
             // The safety filter's refusal ("May contain sensitive content") is a refusal, like a guardrail's.
             if String(describing: e).localizedCaseInsensitiveContains("sensitive") { throw InsightsProviderError.refused("a guardrail") }
             throw InsightsProviderError.failed(String(describing: e).prefix(200).description)
         } catch {
             let text = String(describing: error)
-            if text.localizedCaseInsensitiveContains("context") { throw InsightsProviderError.contextOverflow }
+            // Only `.exceededContextWindowSize` is a context overflow (it is permanent): a stray error whose text mentions
+            // "context" (a `DecodingError.Context`) is a plain failure.
             if text.localizedCaseInsensitiveContains("sensitive") { throw InsightsProviderError.refused("a guardrail") }
             throw InsightsProviderError.failed(String(text.prefix(200)))
         }

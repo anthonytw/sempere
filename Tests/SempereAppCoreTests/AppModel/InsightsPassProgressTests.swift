@@ -6,6 +6,24 @@ import Testing
 struct InsightsPassProgressTests {
     let start = Date(timeIntervalSince1970: 1_000_000)
 
+    /// Language skips (one report) and failures (another) both leave the total: neither hides the other.
+    @Test func failedNotesAndLanguageSkipsBothLeaveTheTotal() {
+        var p = InsightsPassProgress(total: 23, started: start)
+        p.skip(3)        // run 1's report: three notes left to another device
+        p.failed(2)      // run 2: two notes failed
+        #expect(p.total == 18)
+        p.advance(by: 18)
+        #expect(p.done == 18 && p.fraction == 1)
+        // Later runs repeat the same counts: nothing changes; a new failure shrinks it further.
+        p.skip(3); p.failed(2)
+        #expect(p.total == 18)
+        var q = InsightsPassProgress(total: 23, started: start)
+        q.failed(4)
+        q.advance(by: 4)
+        #expect(q.total == 19 && q.fraction == 4.0 / 19)
+        #expect(q.estimatedRemaining(at: start.addingTimeInterval(40)) == 150, "rate from the notes made, over the notes left")
+    }
+
     @Test func theEstimateWaitsForAFewNotesAndUsesTheAverage() {
         var p = InsightsPassProgress(total: 10, started: start)
         let at = start.addingTimeInterval(60)
