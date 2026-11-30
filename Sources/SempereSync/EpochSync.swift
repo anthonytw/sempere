@@ -922,14 +922,17 @@ extension SyncEngine {
         // so a request that waited for an offline home, or whose device's clock is behind, can still be approved.
         if let v = epochJudge, v.isHome, !options.dryRun, !options.pushOnly {
             var seen = state.joinsSeen ?? [:]
-            for r in v.joinRequests() where local.contains(r.name) {
+            for r in v.joinFiles() where local.contains(r.name) {
                 let listed = r.request.map { req in v.manifest.keys.contains { $0.key == req.key } } ?? false
+                // A leave notice (§15.12) is kept while its device is listed (home has not removed it yet) and goes
+                // once it is not: the opposite of a request, which goes once its key is listed.
+                let done = r.request?.leave != nil ? !listed : listed
                 // Known since the last run that saw it, by home's clock; a clock that went back adds nothing (N3).
                 var s = seen[r.name] ?? .init(age: 0, last: options.now)
                 s.age += max(0, options.now.timeIntervalSince(s.last))
                 s.last = options.now
                 seen[r.name] = s
-                if listed || s.age > Self.joinRequestLifetime {
+                if done || s.age > Self.joinRequestLifetime {
                     try? FileManager.default.removeItem(at: localDir.appendingPathComponent(r.name))
                     local.remove(r.name)
                     seen[r.name] = nil

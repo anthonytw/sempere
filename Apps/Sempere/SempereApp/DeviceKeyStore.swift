@@ -37,6 +37,7 @@ extension DeviceKeyReason {
         case .join(let name): return String(localized: "Join “\(name)”")
         case .takeover: return String(localized: "Take over with the recovery kit")
         case .withdrawJoin: return ""
+        case .leaveVault(let name): return String(localized: "Tell the other devices you left “\(name)”", comment: "Face ID prompt")
         }
     }
 }

@@ -17,9 +17,28 @@ public struct JoinRequest: Hashable, Sendable {
     public var name: String
     public var kind: String
     public var created: String
+    /// Set only in a leave notice (`leaveNotice`, format.md §15.12): the listed device's signature over
+    /// `leaveMessage`, saying it is gone from the vault. Not covered by the commitment; a request has none.
+    public var leave: AuthorSignature?
 
-    public init(vaultId: UUID, key: String, sign: DeviceSigningPublicKeys, name: String, kind: String, created: String) {
+    public init(vaultId: UUID, key: String, sign: DeviceSigningPublicKeys, name: String, kind: String, created: String,
+                leave: AuthorSignature? = nil) {
         self.vaultId = vaultId; self.key = key; self.sign = sign; self.name = name; self.kind = kind; self.created = created
+        self.leave = leave
+    }
+
+    /// What a leave notice's signature covers: `leave` ‖ lp(vaultId) ‖ lp(fingerprint hex) ‖ lp(created).
+    public static func leaveMessage(vaultId: UUID, fingerprint: Data, created: String) -> Data {
+        var m = LPMessage("sempere/1 leave")
+        m.field(vaultId.uuidString.lowercased()); m.field(Hex.encode(fingerprint)); m.field(created)
+        return m.bytes
+    }
+
+    /// Whether this file is a leave notice whose signature verifies under its own `sign` keys. The caller checks the
+    /// keys are a listed device's; a notice proves nothing about a key the vault does not list.
+    public var leaveVerifies: Bool {
+        guard let leave else { return false }
+        return leave.verifies(Self.leaveMessage(vaultId: vaultId, fingerprint: fingerprint, created: created), keys: sign)
     }
 
     /// The device fingerprint and its id (the file's `<id>`).
@@ -54,7 +73,7 @@ public struct JoinRequest: Hashable, Sendable {
 }
 
 extension JoinRequest: Codable {
-    enum CodingKeys: String, CodingKey { case format, vaultId, key, sign, name, kind, created }
+    enum CodingKeys: String, CodingKey { case format, vaultId, key, sign, name, kind, created, leave }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -72,6 +91,7 @@ extension JoinRequest: Codable {
             throw EpochFileError.malformed("kind is not a lowercase word")
         }
         created = try c.decode(String.self, forKey: .created)
+        leave = try c.decodeIfPresent(AuthorSignature.self, forKey: .leave)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -83,6 +103,7 @@ extension JoinRequest: Codable {
         try c.encode(name, forKey: .name)
         try c.encode(kind, forKey: .kind)
         try c.encode(created, forKey: .created)
+        try c.encodeIfPresent(leave, forKey: .leave)
     }
 }
 

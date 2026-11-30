@@ -33,6 +33,8 @@ public enum DeviceKeyReason: Equatable, Sendable {
     case takeover
     /// Withdrawing a join request (the keys only name the request file).
     case withdrawJoin
+    /// Signing the notice that this device leaves the vault of this name (it is being deleted from the device).
+    case leaveVault(vaultName: String)
 }
 
 /// This device's keys per vault id. The model talks to this protocol; tests use `MemoryDeviceKeyStore`.

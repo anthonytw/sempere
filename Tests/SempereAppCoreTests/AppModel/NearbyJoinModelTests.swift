@@ -128,6 +128,32 @@ extension AppModelSuites {
             #expect(w.pad.model.phase == .unlocked)
         }
 
+        /// A device home lists joins again over the nearby route (TestFlight 121: the stale record made it two of one
+        /// name). Once it left (its signed notice reached home's copy) the approval replaces the old record; one that never
+        /// said so is replaced only when the owner names it. Either way one entry stays and the new device is listed.
+        @Test func aDeviceThatJoinsAgainReplacesItsOldRecordNearby() async throws {
+            let w = try await Self.asked()
+            defer { w.home.model.close(); w.pad.model.close() }
+            let approval = AddDeviceApprovalCore<TestHost>(model: w.home.model)
+            approval.startNearby()
+            w.pad.model.startNearbyJoin()
+            #expect(await TS.waitUntil(timeout: .seconds(10)) { w.home.model.nearbyRequests.count == 1 })
+            await approval.refresh()
+            #expect(await approval.approve(request: try #require(approval.lookout?.requests.first)))
+            let home = try #require(w.home.model.vault)
+            let old = try #require(home.manifest.devices.first { $0.fingerprint != home.manifest.home })
+            // The same device, new keys, same name and kind; held nearby by home.
+            let fresh = try MemoryDeviceKeyStore().generate()
+            let again = fresh.joinRequest(vaultId: w.home.vaultID, name: old.name, kind: old.kind ?? "cli")
+            w.home.model.keepNearbyRequest(again)
+            #expect(w.home.model.existingDevices(like: again).map(\.id) == [old.id ?? ""])
+            #expect(w.home.model.existingDevices(like: again).allSatisfy { !$0.hasLeft })
+            // Unnamed and unsigned: nothing is replaced, both are listed (the owner sees the hint and decides).
+            let second = AddDeviceApprovalCore<TestHost>(model: w.home.model)
+            #expect(await second.approve(request: again))
+            #expect(w.home.model.vault?.devices.count == 3)
+        }
+
         /// Only home approves: on a joined device a held request is refused with `notHome` and nothing is written.
         @Test func theTapRefusesOnADeviceThatIsNotHome() async throws {
             let w = try await Self.asked()

@@ -4252,6 +4252,15 @@ with the public key the identity's. Stock `age -i` reads it as an identity file.
   device generates another key). A device may be approved again under its own key. A takeover refuses
   to keep two devices with one id. So no list ever holds two devices with one id, and no device takes
   the id of one a takeover may re-admit: the id names that device's summaries file (§12.5).
+- **Leave notice** (additive; no `features` marker): a device the vault lists, not home, that is deleting its copy
+  writes `joins/<id>.join.json` with the request's fields for its own key and one more, `"leave": { "p256", "mldsa65" }`,
+  its signature (as `addSig`, §15.5) over `"sempere/1 leave" ‖ lp(vaultId) ‖ lp(fingerprint hex) ‖ lp(created)`. It
+  travels as a request does. Home counts it only when the key and signing keys are a listed device's and the
+  signature verifies; it is a hint (the list shows the device as left) and the one thing that lets home's approval of
+  a later request of the same name and kind remove that entry in the same step. It changes nothing by itself: only
+  home changes the list. A notice is never a request (no lookup, count or approval sees it); home's sync keeps it
+  while its device is listed and deletes it once it is not, or after 7 days. A reader that does not know `leave`
+  reads it as a request of a listed key, which home deletes.
 - A join with the recovery key is a `takeover` (§15.7 rule 3, design §6.3, §15.14).
 - Over a sync (§15.15) a request travels in `joins/`; once home approved it (and deleted it), the joining
   device, which the local `vault.json` does not list yet, takes a later `vault.json` of the same vault and root

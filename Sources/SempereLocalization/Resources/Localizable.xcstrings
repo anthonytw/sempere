@@ -4044,6 +4044,18 @@
         }
       }
     },
+    "A device of this name (%@) left this vault. Approving removes the old entry." : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un dispositivo con este nombre (%@) salió de esta bóveda. Al aprobar se elimina la entrada anterior."
+          }
+        }
+      }
+    },
     "A folder in iCloud Drive, on a drive or a share." : {
       "extractionState" : "manual",
       "generatesSymbol" : false,
@@ -5215,6 +5227,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permite el micrófono para Sempere en Ajustes ▸ Privacidad y seguridad ▸ Micrófono en tu reloj."
+          }
+        }
+      }
+    },
+    "Already in this vault (%@): replace the old one" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya está en esta bóveda (%@): reemplazar la anterior"
           }
         }
       }
@@ -13698,6 +13722,18 @@
         }
       }
     },
+    "Left this vault" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salió de esta bóveda"
+          }
+        }
+      }
+    },
     "Left to Right" : {
       "comment" : "Writing direction",
       "extractionState" : "manual",
@@ -21117,6 +21153,18 @@
         }
       }
     },
+    "Replace only if this is the same device. Without it the vault lists both." : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reemplaza solo si es el mismo dispositivo. Si no, la bóveda lista ambos."
+          }
+        }
+      }
+    },
     "Replace the Vault's Saved Tools with This Device's" : {
       "extractionState" : "manual",
       "generatesSymbol" : false,
@@ -25598,6 +25646,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lista de tareas"
+          }
+        }
+      }
+    },
+    "Tell the other devices you left “%@”" : {
+      "comment" : "Face ID prompt",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisar a los demás dispositivos de que saliste de «%@»"
           }
         }
       }

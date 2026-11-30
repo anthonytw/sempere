@@ -458,7 +458,8 @@ extension AppModelCore {
     ///
     /// `proceed` is asked after each wait (the sync, the owner check): false (the sheet was closed) stops it with
     /// `CancellationError` before anything is written.
-    public func approveDevice(words: [String]?, qr: String?, proceed: () -> Bool = { true }) async throws -> JoinReply {
+    public func approveDevice(words: [String]?, qr: String?, replacing: [String] = [],
+                              proceed: () -> Bool = { true }) async throws -> JoinReply {
         guard let first = vault, phase == .unlocked else { throw KeyError.notUnlocked }
         try requireWritableVault()
         var start = first
@@ -483,14 +484,15 @@ extension AppModelCore {
             // With no target nothing can arrive: no word of syncs or iCloud Drive then.
             throw synced ? DeviceJoinError.requestNotArrived : DeviceJoinError.noMatchingRequest
         }
-        return try await approveFound(request, start: start, proceed: proceed)
+        return try await approveFound(request, start: start, replacing: replacing, proceed: proceed)
     }
 
     /// Approves a request the model listed (Add Device's "They Match", docs/design/1.2-join-confirm.md §3.1): the tap
     /// names the request by its commitment, never by a file name. The request must still be one the model holds (one
     /// that came nearby, or one in the copy's `joins/`, the commitment's own); else `noMatchingRequest`. From there it
     /// is `approveDevice(words:qr:)` after the lookup: owner check, write lock, same refusals.
-    public func approveDevice(request: JoinRequest, proceed: () -> Bool = { true }) async throws -> JoinReply {
+    public func approveDevice(request: JoinRequest, replacing: [String] = [],
+                              proceed: () -> Bool = { true }) async throws -> JoinReply {
         guard let first = vault, phase == .unlocked else { throw KeyError.notUnlocked }
         try requireWritableVault()
         let nearby = nearbyRequests
@@ -501,15 +503,27 @@ extension AppModelCore {
         }.value
         guard proceed() else { throw CancellationError() }
         guard let listed = held else { throw DeviceJoinError.noMatchingRequest }
-        return try await approveFound(listed, start: first, proceed: proceed)
+        return try await approveFound(listed, start: first, replacing: replacing, proceed: proceed)
     }
 
     /// The part both approvals share: the owner check, then the approval under the write lock.
-    private func approveFound(_ request: JoinRequest, start: Vault, proceed: () -> Bool) async throws -> JoinReply {
+    private func approveFound(_ request: JoinRequest, start first: Vault, replacing: [String],
+                              proceed: () -> Bool) async throws -> JoinReply {
         try await ownerAuthenticator.authenticate(reason: .approveDevice)
         guard proceed() else { throw CancellationError() }
-        guard vault?.vaultId == start.vaultId, phase == .unlocked else { throw KeyError.notUnlocked }
+        guard vault?.vaultId == first.vaultId, phase == .unlocked else { throw KeyError.notUnlocked }
         try requireWritableVault()
+        var start = first
+        // A device that joins again replaces its old entry (TestFlight 121: two devices of one name). The owner has asked for
+        // this approval (the words, or "They Match"); the old entries go in the same step: the ones the owner named
+        // (`replacing`), and the ones that said they left with their own signature and look like this request.
+        // Never by name alone: an entry that did not say it left, and was not named, stays.
+        let old = first.replacedDevices(by: request, named: replacing)
+        if !old.isEmpty {
+            _ = try await performDeviceChange { v in try v.removeDevices(old) }
+            guard let reopened = vault, phase == .unlocked, reopened.vaultId == first.vaultId else { throw KeyError.notUnlocked }
+            start = reopened
+        }
         let gen = generation
         let lock = vaultWriteLock
         let approving = start
@@ -528,6 +542,49 @@ extension AppModelCore {
         Task { [weak self] in await self?.syncAllTargetsForJoinCheck(since: approvedAt) }
         return JoinReply(deviceName: DeviceName.display(request.name), words: reply,
                          qr: JoinCodes.replyQR(vaultId: next.vaultId, root: next.root, frontier: next.manifest.epochId))
+    }
+
+    // MARK: - Leaving (a device that deletes the vault tells home)
+
+    /// How long `announceLeaving` waits for the targets before it gives up and lets the deletion go on.
+    nonisolated static var leaveAnnouncementTimeout: Duration { .seconds(20) }
+
+    /// Called before this device deletes its copy of the store vault `vaultID`: when this device is a listed device of it
+    /// that is not home, writes the signed leave notice into the copy (`Vault.writeLeaveNotice`) and syncs the vault's
+    /// targets once, bounded, so home learns it left (its list shows it, and a join from the same device replaces the old
+    /// entry). Best effort and silent: no keys (Face ID refused), a copy that does not list this device, home itself, a
+    /// target that cannot be reached: nothing breaks, the deletion goes on, and home's list keeps the device until the
+    /// owner removes it by hand.
+    public func announceLeaving(_ vaultID: UUID, store: any DeviceKeyStore) async {
+        guard let entry = syncStore.entry(id: vaultID), await store.hasKeys(for: vaultID),
+              let keys = try? await store.keys(for: vaultID, reason: .leaveVault(vaultName: entry.name)) else { return }
+        let url = entry.url
+        let wrote = (try? await offMain { (try? Vault.writeLeaveNotice(at: url, device: keys)) != nil }) ?? false
+        guard wrote else { return }
+        let sessions = syncCoordinator.sessions(of: vaultID)
+        guard !sessions.isEmpty else { return }
+        let runs = sessions.map { s in Task { _ = await s.syncForJoinCheck() } }
+        let timer = Task { try? await Task.sleep(for: Self.leaveAnnouncementTimeout); sessions.forEach { $0.interruptRun() } }
+        for run in runs { await run.value }
+        timer.cancel()
+    }
+
+    /// A listed device that looks like a join request (its name and kind), for Add Device's "already in this vault".
+    public struct ExistingDevice: Equatable, Sendable, Identifiable {
+        public var id: String
+        public var name: String
+        /// It signed a notice that it left.
+        public var hasLeft: Bool
+    }
+
+    /// The listed devices `request` may be a second life of, read from the open vault; empty when none, or when this
+    /// device is not home.
+    public func existingDevices(like request: JoinRequest) -> [ExistingDevice] {
+        guard let vault, vault.isHome else { return [] }
+        let left = Set(vault.leftDevices().map(\.fingerprint))
+        return vault.listedDevices(like: request).map {
+            ExistingDevice(id: $0.id ?? "", name: DeviceName.display($0.name), hasLeft: left.contains($0.fingerprint))
+        }
     }
 
     // MARK: - Takeover (design §5.6 rule 3, §6.3)

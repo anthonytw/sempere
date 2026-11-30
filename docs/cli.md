@@ -210,8 +210,9 @@ groups with or without their checksums (each given checksum must match, `KitReco
 ```
 sempere device init [--name TEXT] [--kind WORD] [--passphrase]
 sempere device confirm WORD WORD WORD WORD WORD WORD
+sempere device leave
 sempere devices list
-sempere devices approve (WORD WORD WORD WORD WORD WORD | --qr TEXT)
+sempere devices approve (WORD WORD WORD WORD WORD WORD | --qr TEXT) [--replace ID]...
 sempere devices decline (WORD WORD WORD WORD WORD WORD | --id ID... | --all)
 sempere devices rename ID NAME
 sempere devices remove ID... [--no-pull] [--password-env VAR]
@@ -223,6 +224,14 @@ sempere recovery replace --recovery-out FILE [--keep ID]... [--remove ID]... [--
 sempere recovery add-passphrase --kit FILE --yes [--generate | --new-passphrase-env VAR] [--json]
 sempere set-aside list | export [SHA...] --to DIR | keep (SHA... | --own-dropped) --yes | clear (SHA... | --superseded) --yes
 ```
+
+A device that deletes the vault says so: `device leave` (the app's Delete from This Device does it) writes a notice into
+`joins/`, signed with the device's own keys, that a sync carries to home; `devices list` marks the device `left`. When a
+device of the same name and kind joins again, `devices approve` removes the old entry in the same step if it left, so
+the vault lists the device once; an entry that never said it left is replaced only when named with `--replace ID`
+(a name is the joiner's word and proves nothing), and the output notes a same-named entry that stays. Nothing is
+removed without home: a notice only tells home, and home's approval or `devices remove` does it.
+
 
 A vault has one **home** device, the one that changes its device list: the
 machine that created it (`docs/design/key-hierarchy.md` §5.6). Joining another
