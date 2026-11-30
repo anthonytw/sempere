@@ -660,9 +660,13 @@ public final class AppModelCore<Host: AppModelHost> {
     /// joins go through the sync targets only. Tests set their own.
     @ObservationIgnored public var nearbyTransport: (any NearbyJoinTransport)?
     /// Add Device's side of the nearby link (`startNearbyApproving`).
-    public internal(set) var nearbyApproving: NearbyApproverStatus = .off
+    public internal(set) var nearbyApproving: NearbyApproverStatus = .off {
+        didSet { if oldValue != nearbyApproving { NearbyLog.shared.record("home", "status: \(oldValue) -> \(nearbyApproving)") } }
+    }
     /// The join screen's side of the nearby link (`startNearbyJoin`).
-    public internal(set) var nearbyJoining: NearbyJoinStatus = .off
+    public internal(set) var nearbyJoining: NearbyJoinStatus = .off {
+        didSet { if oldValue != nearbyJoining { NearbyLog.shared.record("join", "status: \(oldValue) -> \(nearbyJoining)") } }
+    }
     @ObservationIgnored let joinDeliveryMemory = JoinDeliveryMemory()
     /// The last error of a failed attempt at a device nearby, while `nearbyJoining` counts failures (diagnostics; nil when none).
     public internal(set) var nearbyJoinError: String?

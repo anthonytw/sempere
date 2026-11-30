@@ -204,11 +204,28 @@ extension AppModelCore {
 
     func startAdvertising() {
         guard nearby.wantsApproving, !nearby.suspended, nearby.advertisement == nil else { return }
-        guard let transport = nearbyTransport else { nearbyApproving = .off; return }
+        guard let transport = nearbyTransport else {
+            NearbyLog.shared.record("home", "advertise: this build has no nearby link")
+            nearbyApproving = .off
+            return
+        }
         nearbyHomeName = vault?.manifest.homeEntry.map { DeviceName.display($0.name) }
-        guard phase == .unlocked else { nearbyApproving = .unavailable; return }
-        guard vault?.isHome == true else { nearbyApproving = .notHome; return }
-        guard !isVaultReadOnly else { nearbyApproving = .readOnly; return }
+        guard phase == .unlocked else {
+            NearbyLog.shared.record("home", "advertise: not started, the vault is not unlocked")
+            nearbyApproving = .unavailable
+            return
+        }
+        guard vault?.isHome == true else {
+            NearbyLog.shared.record("home", "advertise: not started, this device is not the vault's home")
+            nearbyApproving = .notHome
+            return
+        }
+        guard !isVaultReadOnly else {
+            NearbyLog.shared.record("home", "advertise: not started, the vault is read-only here")
+            nearbyApproving = .readOnly
+            return
+        }
+        NearbyLog.shared.record("home", "advertise: vault ...\(NearbyLog.short(vault?.vaultId.uuidString ?? "")), home device")
         do {
             nearby.advertisement = try transport.advertise(accept: { [weak self] connection in
                 Task { @MainActor in
@@ -227,6 +244,7 @@ extension AppModelCore {
             // A problem stays on the screen until the listener is up again (no flicker between restarts).
             if case .problem = nearbyApproving {} else { nearbyApproving = .advertising }
         } catch {
+            NearbyLog.shared.record("home", "advertise: could not start: \(LogSafe.describe(error))")
             nearbyApproving = .unavailable
             nearby.listenerFailures += 1
             scheduleListenerRestart()
@@ -256,6 +274,7 @@ extension AppModelCore {
         // connection with no known address is its own group. Only when its address has none and every place is taken does
         // the oldest overall end. This is no defense against many addresses (nearby-join.md "Handshake places").
         let host = connection.remoteHost
+        NearbyLog.shared.record("home", "accept: connection arrived (\(nearby.handshakes.count) handshake(s) running)")
         if let host, let same = nearby.handshakeOrder.first(where: { nearby.handshakes[$0]?.host == host }) {
             nearby.endHandshake(same)
         }
@@ -264,14 +283,17 @@ extension AppModelCore {
         }
         let token = UUID(), vaultId = current.vaultId, timeouts = nearbyTimeouts
         let task = Task { [weak self] in
+            let began = ContinuousClock.now
             do {
-                _ = try await NearbyApprover.run(on: connection, vaultId: vaultId, timeouts: timeouts,
+                let ending = try await NearbyApprover.run(on: connection, vaultId: vaultId, timeouts: timeouts,
                                                  received: { [weak self] request, _, nonce in
                     await self?.nearbyReceived(request, nonce: nonce, token: token, connection: connection) ?? .refuse(.closed)
                 }, outcome: { [weak self] in
                     await self?.nearbyOutcome(token: token) ?? .refuse(.closed)
                 })
+                NearbyLog.shared.record("home", "accept: session ended \(ending) after \(Int((ContinuousClock.now - began).components.seconds)) s")
             } catch {
+                NearbyLog.shared.record("home", "accept: session failed after \(Int((ContinuousClock.now - began).components.seconds)) s: \(LogSafe.describe(error)) \(error)")
                 if !Task.isCancelled { self?.nearbyLinkDropped(error, host: host) }
             }
             self?.nearbyConnectionEnded(token)
@@ -287,11 +309,26 @@ extension AppModelCore {
                         connection: any NearbyJoinConnection) async -> NearbyApprover.Answer {
         guard nearby.handshakes[token] != nil || nearby.sessionToken == token, let current = vault, phase == .unlocked,
               current.isHome, !isVaultReadOnly else { return .refuse(.cannotApprove) }
-        guard request.vaultId == current.vaultId else { return .refuse(.otherVault) }
+        guard request.vaultId == current.vaultId else {
+            NearbyLog.shared.record("home", "request: refused, another vault (...\(NearbyLog.short(request.vaultId.uuidString)))")
+            return .refuse(.otherVault)
+        }
+        NearbyLog.shared.record("home", "request: from \"\(NearbyLog.shortName(request.name))\", waiting for the user")
         // Approved already (through a target, or in an earlier session): the reply at once.
         if let sealed = await nearbySealedReply(current, request, nonce) { return .reply(sealed) }
         guard let handshake = nearby.handshakes[token] else { return .refuse(.closed) }
-        guard nearby.sessionToken == nil else { return .refuse(.busy) }
+        // The same request again (the same key, so the same device) while its old session still holds home: that session is a
+        // stale one (the device left without closing it, a phone that slept or a join screen opened again, and home has not
+        // noticed yet: its keepalive takes about 30 seconds, its session limit ten minutes). The new connection takes over,
+        // else the device is told `busy` until the dead one ends.
+        if nearby.sessionToken != nil, nearby.sessionToken != token, nearby.pending?.request.commitment == request.commitment {
+            NearbyLog.shared.record("home", "request: the same device again, its old session is replaced")
+            nearby.endSession()
+        }
+        guard nearby.sessionToken == nil else {
+            NearbyLog.shared.record("home", "request: refused, busy with another device")
+            return .refuse(.busy)
+        }
         nearby.handshakes[token] = nil
         nearby.handshakeOrder.removeAll { $0 == token }
         nearby.sessionToken = token
@@ -391,6 +428,7 @@ extension AppModelCore {
     func nearbyListenerFailed() {
         guard nearby.advertisement != nil else { return }
         let problem = nearbyTransport?.advertisingProblem ?? .other
+        NearbyLog.shared.record("home", "listener failed: \(problem); restart #\(nearby.listenerFailures + 1) after \(NearbyJoinRuntime.restartDelay(base: nearbyRetry, failures: nearby.listenerFailures + 1))")
         stopAdvertising()
         if nearby.wantsApproving { nearbyApproving = .problem(problem) }
         nearby.listenerFailures += 1
@@ -402,6 +440,7 @@ extension AppModelCore {
     func nearbyBrowserFailed() {
         guard nearby.browsing != nil || nearby.joinTask != nil else { return }
         let problem = nearbyTransport?.browsingProblem ?? .other
+        NearbyLog.shared.record("join", "browser failed: \(problem); restart #\(nearby.browserFailures + 1) after \(NearbyJoinRuntime.restartDelay(base: nearbyRetry, failures: nearby.browserFailures + 1))")
         stopJoinLoop()
         if nearby.wantsJoining { nearbyJoining = .problem(problem) }
         nearby.browserFailures += 1
@@ -498,11 +537,17 @@ extension AppModelCore {
 
     func startJoinLoop() {
         guard nearby.wantsJoining, !nearby.suspended, nearby.joinTask == nil else { return }
-        guard let transport = nearbyTransport else { nearbyJoining = .off; return }
+        guard let transport = nearbyTransport else {
+            NearbyLog.shared.record("join", "browse: this build has no nearby link")
+            nearbyJoining = .off
+            return
+        }
         guard phase == .locked, joinIdentity != nil, let v = vault, joinRequestedFile(v.vaultId) != nil else {
+            NearbyLog.shared.record("join", "browse: not started (locked=\(phase == .locked), identity=\(joinIdentity != nil), request file=\(vault.flatMap { joinRequestedFile($0.vaultId) } != nil))")
             nearbyJoining = .unavailable
             return
         }
+        NearbyLog.shared.record("join", "browse: vault ...\(NearbyLog.short(v.vaultId.uuidString)), looking for the home device")
         if case .problem = nearbyJoining {} else { nearbyJoining = .looking }
         nearby.peers = []
         nearby.browsing = transport.browse(found: { [weak self] peers in
@@ -530,6 +575,7 @@ extension AppModelCore {
     func nearbyPeersChanged(_ peers: [NearbyPeer]) {
         guard nearby.browsing != nil else { return }
         nearby.peers = peers
+        NearbyLog.shared.record("join", "peers: \(peers.count) seen")
         if (nearbyJoining == .looking || nearbyJoining == .notSeen), !peers.isEmpty {
             nearbyJoining = .found
         } else if (nearbyJoining == .found || nearbyJoining == .unreached), peers.isEmpty {
@@ -604,14 +650,18 @@ extension AppModelCore {
             let waited = NearbyFlag()
             let outcome: NearbyJoiner.Outcome
             do {
+                let attemptStart = ContinuousClock.now
+                NearbyLog.shared.record("join", "attempt: connecting (peer \(tried.count) of this screen, \(nearby.joinFailures[peer] ?? 0) failure(s) so far)")
                 let connection = try await transport.open(peer)
                 outcome = try await NearbyJoiner.run(on: connection, request: raw, nonce: nonce, identity: identity,
                                                      timeouts: timeouts) { [weak self] in
                     waited.set()
+                    NearbyLog.shared.record("join", "attempt: home proved the vault and has the request (\(Int((ContinuousClock.now - attemptStart).components.seconds)) s)")
                     await self?.nearbyConnected(generation: gen)
                 }
             } catch {
                 guard gen == generation, !Task.isCancelled else { return }
+                NearbyLog.shared.record("join", "attempt: failed: \(LogSafe.describe(error)) \(error)\(waited.isSet ? " (after home had the request)" : "")")
                 switch error {
                 case NearbyJoinError.notThisVault:
                     resting[peer] = .now + Self.nearbyRefusedRest
@@ -636,6 +686,11 @@ extension AppModelCore {
             nearby.joinFailures[peer] = nil
             nearbyJoinError = nil
             foundSince = nil
+            if case .refused(let why) = outcome {
+                NearbyLog.shared.record("join", "attempt: home answered: refused (\(why))")
+            } else {
+                NearbyLog.shared.record("join", "attempt: home answered: the approval")
+            }
             switch outcome {
             case .reply(let reply):
                 if (try? await takeNearbyReply(reply, nonce: nonce, commitment: commitment)) != nil {

@@ -39,6 +39,9 @@ enum AppHost: AppModelHost {
                          syncScheduler: BGTaskSyncScheduler(), makeReachability: { WebDAVReachability() },
                          nearby: debugNearbyTransport ?? NWNearbyTransport(),
                          describeError: AppModel.describe)
+        // The nearby join's event log also goes to the unified log (category `nearby`, public: it holds no secret).
+        let perf = AppPerfSink()
+        NearbyLog.shared.mirror = { side, text in perf.log(.info, "nearby", "[\(side)] \(text)") }
         services.insights = AppInsights.services
         services.spotlightIndex = CoreSpotlightIndex()
         // iCloud (CloudKit) targets (docs/design/1.4-cloudkit.md); a build not signed for the container says so when one is added.

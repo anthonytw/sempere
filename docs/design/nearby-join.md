@@ -113,6 +113,25 @@ sequenceDiagram
 | A device in the middle | Relay both ways. | It can change nothing that passes the checks (the commitment, the sealed reply, the reply words), and reads nothing of the reply. |
 | Hostile bytes and stalls | Garbage, a huge length, a slow trickle, frames in the wrong order, a peer that stops reading. | Bounded frames, a fixed set of types per direction, timed reads and sends (a send the peer does not take aborts the connection), typed errors (fuzzed). |
 
+## Diagnostics and the real-transport test
+
+- **The nearby log.** `NearbyLog` (`Sources/SempereAppCore/NearbyLog.swift`) keeps the last 400 events of the link in memory,
+  from the transport (listener, browser, connection states with the system's error codes and the path's interface types, the
+  waiting grace) and the model (why advertising or browsing did not start, every status change, each attempt and how it ended,
+  home's sessions). Lines hold sides (`home`, `join`), 8-character id tails, a device name cut to 12 characters, counts and times:
+  never a note, key, word, request or reply body, path or address. The app also sends every line to `os.Logger` (subsystem of the
+  app, category `nearby`). "Copy Nearby Log" and a share button on the join and Add Device screens export it with local times;
+  the owner pastes the logs of both devices and they are read side by side.
+- **`just nearby-test`** (`scripts/nearby-test.sh`, under the build lock) runs `NearbyBonjourAppTests` in the Mac Catalyst test
+  host: two `NWNearbyTransport(mode: .bonjour)` in one process, a real `NWListener` registering `_sempere-join._tcp` with
+  mDNSResponder, a real `NWBrowser` finding it, a `NWConnection` to the service endpoint, and a whole join over it (hello, proof,
+  request, 1 MiB sealed reply). `--sim` runs it in a simulator. It proves the service type, sandbox and entitlements, the framing
+  and the sessions over real Bonjour and TCP. It cannot prove the AWDL link between two physical devices, the Local Network
+  prompt of a real iPhone, a sleeping or backgrounded device, or a network with client isolation.
+- **Stale sessions.** A device that comes again with the request of a session home still holds (it slept, or its join screen was
+  opened again, and home's keepalive takes about 30 seconds to notice) takes that session over (`nearbyReceived`); another device
+  is still told `busy`.
+
 ## Tests
 
 - `NearbyJoinTests` (SempereTests, over `NearbyJoinPipe` with real vaults): a whole join confirmed with the reply words

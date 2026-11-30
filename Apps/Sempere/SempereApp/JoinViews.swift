@@ -191,6 +191,7 @@ struct JoinDeviceView: View {
                                 .help("Open the place where Sempere may use the local network")
                                 .accessibilityIdentifier("join.nearbySettings")
                         }
+                        NearbyLogButtons(idPrefix: "join")
                     }
                     // A declined request looks like one approved and on its way (review of #124, note 2).
                     Text("If the other device declined this request, choose Cancel, then Ask to Join again.")
@@ -428,6 +429,7 @@ struct AddDeviceSheet: View {
                                     .help("Open the place where Sempere may use the local network")
                                     .accessibilityIdentifier("addDevice.nearbySettings")
                             }
+                            NearbyLogButtons(idPrefix: "addDevice")
                         }
                     }
                     Section {
