@@ -363,6 +363,14 @@ struct InsightsSettingsSection: View {
                     .accessibilityIdentifier("insights.stopReason")
             }
             if case .modelUnavailable? = state.passOutcome { AppleIntelligenceHelpButton(availability: state.capability.model) }
+            if !state.failedNotes.isEmpty {
+                NavigationLink {
+                    InsightsFailedNotesList()
+                } label: {
+                    Label("\(state.failedNotes.count) notes could not be summarized", systemImage: "exclamationmark.triangle")
+                }
+                .accessibilityIdentifier("insights.failedLink")
+            }
             NavigationLink {
                 InsightsMapScreen { model.selectedNoteID = $0 }
             } label: {

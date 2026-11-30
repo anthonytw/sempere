@@ -2554,8 +2554,9 @@ Every command takes `--json`, the access options and `--no-cache`.
   while the latest from any device is current). The
   JSON report counts what waits: `backedOff` (with `backedOffReason`, the first error), `waitingToSettle` and
   `waitingOpen`. A note whose generation failed is
-  not asked again for a day, or for 30 days when the model refused it, unless its text or the model changes or with
-  `--force` (this machine's memo, sealed under the vault's key, `$XDG_STATE_HOME/sempere/insights/<vault id>-failures`, deleted when Note Insights is turned off on this machine (`insights purge`, `settings set insights.enabled false`), or at the next `insights update` after it is turned off elsewhere). `--limit` caps model calls;
+  not asked again for a day, unless its text or the model changes or with `--force`; a note the model refused (its guardrail)
+  or that does not fit its context window is never asked again for that text (design D31), and a failure never ends a run:
+  every other note is still done (this machine's memo, sealed under the vault's key, `$XDG_STATE_HOME/sempere/insights/<vault id>-failures`, deleted when Note Insights is turned off on this machine (`insights purge`, `settings set insights.enabled false`), or at the next `insights update` after it is turned off elsewhere). `--limit` caps model calls;
   `--embeddings-only` skips the model; `--dry-run` writes nothing. It needs Apple Intelligence (macOS 26): elsewhere,
   or with it turned off, it exits 3 with the reason (`disabled`, `notReady`, `deviceNotEligible`, or needs macOS 26)
   and writes nothing; `--embeddings-only` needs only the embedder. Off: exit 1.
@@ -2569,7 +2570,9 @@ Every command takes `--json`, the access options and `--no-cache`.
 - `status`: processed, stale and missing notes; the devices that can embed and build the map (`capableDevices`); the
   pinned revision and an upgrade offer with the devices it would leave out; the map and the device that built it; per
   device its files, whether the generation model is available, its embedding revisions, whether it supports the pin,
-  compatibility and when it was last seen (capability from its record, never a role).
+  compatibility and when it was last seen (capability from its record, never a role). It also lists the notes this
+  machine could not summarize for their current text, with the reason (`failedNotes` in `--json`: `kind` is `guardrail`,
+  `contextTooLong` or `transient`, `permanent`); `update --force --note ID` tries one again.
 - `topic` shows a notebook's or tag's generated summary (the latest any device made), whether it is stale (its
   summarized members changed since) and its members, the sources to check it against; `--generate` makes it now
   (needs the model; exit 1 with fewer than 3 summarized members or when nothing survives the fact check). `--list`

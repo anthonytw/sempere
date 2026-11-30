@@ -249,7 +249,15 @@ struct InsightsStatus: ParsableCommand {
     func run() throws {
         let vault = try access.openVault(.required)
         let inputs = try InsightsCLI.inputs(vault, cache: cache)
-        let s = InsightsReader(vault: vault).status(inputs: inputs, me: vault.writerDevice, embedder: InsightsCLI.providers().embedder)
+        let providers = InsightsCLI.providers()
+        var s = InsightsReader(vault: vault).status(inputs: inputs, me: vault.writerDevice, embedder: providers.embedder)
+        let titles = Dictionary(inputs.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+        let memo = InsightsFailureMemo.load(from: InsightsFailureMemo.defaultURL(vaultId: vault.vaultId), vault: vault)
+        s.failedNotes = memo.failed(notes: inputs.filter { !$0.deleted && !$0.text.isEmpty }.map { ($0.id, $0.hash) },
+                                    identity: providers.model?.identity).map {
+            InsightsReader.FailedNote(note: $0.note.uuidString.lowercased(), title: titles[$0.note] ?? "", kind: $0.kind.rawValue,
+                                      permanent: $0.kind.isPermanent, reason: $0.reason, count: $0.count, at: $0.at)
+        }
         if output.json { return try output.emitJSON(s) }
         print("Note Insights: \(s.enabled ? "on" : "off")")
         print("processed \(s.processed) of \(s.notes) notes (\(s.stale) stale, \(s.missing) missing)")
@@ -270,6 +278,13 @@ struct InsightsStatus: ParsableCommand {
              d.compatibility ?? "", InsightsCLI.ms(d.lastSeen)]
         }
         if !rows.isEmpty { print(Format.table(rows)) }
+        if !s.failedNotes.isEmpty {
+            print("\(s.failedNotes.count) note(s) could not be summarized on this device (`sempere insights update --force --note ID` tries again):")
+            for f in s.failedNotes {
+                print("  \(InsightsCLI.shortId(f.note))  \(f.title.isEmpty ? "(untitled)" : f.title)  \(f.kind)"
+                      + (f.permanent ? " (until its text changes)" : " (retried after a day)") + (f.reason.map { ": \($0)" } ?? ""))
+            }
+        }
         if s.ignoredFiles > 0 { print("\(s.ignoredFiles) file(s) in insights/ not taken (another key, damaged or a removed device's)") }
     }
 }

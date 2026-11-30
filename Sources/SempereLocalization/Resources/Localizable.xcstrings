@@ -1933,6 +1933,55 @@
         }
       }
     },
+    "%lld notes could not be summarized" : {
+      "comment" : "Note Insights: link to the list of notes the model failed on",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld note could not be summarized"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notes could not be summarized"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se pudieron resumir %lld de notas"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se pudo resumir %lld nota"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se pudieron resumir %lld notas"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes could not be summarized: %@" : {
       "comment" : "Note Insights pass outcome; %@ is the first error",
       "extractionState" : "manual",
@@ -5673,6 +5722,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple indica «no está lista» tanto mientras se descarga el modelo como cuando los idiomas no coinciden, así que Sempere no puede saber cuál es el caso. Tus notas pueden estar en cualquier idioma: el ajuste es del dispositivo, no de las notas."
+          }
+        }
+      }
+    },
+    "Apple's on-device model declined this note: its safety filter may have found content it will not summarize. It is not asked again unless the note changes." : {
+      "comment" : "Note Insights: why a note could not be summarized (guardrail)",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El modelo del dispositivo de Apple rechazó esta nota: su filtro de seguridad puede haber encontrado contenido que no resume. No se vuelve a intentar a menos que la nota cambie."
           }
         }
       }
@@ -10306,6 +10368,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cada archivo de la bóveda se cifra de nuevo con una clave nueva y un kit de recuperación nuevo. Cuando termine, el kit antiguo y las claves de los dispositivos quitados no abren nada, ni siquiera lo escrito antes. Para empezar, todos los destinos de sincronización deben estar accesibles; este dispositivo lo lleva a cabo y los demás lo siguen al sincronizar."
+          }
+        }
+      }
+    },
+    "Every note this device tried has a summary." : {
+      "comment" : "Note Insights: the list of failed notes is empty",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las notas que probó este dispositivo tienen un resumen."
           }
         }
       }
@@ -16449,6 +16524,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se han podido mostrar las notas"
+          }
+        }
+      }
+    },
+    "Notes Not Summarized" : {
+      "comment" : "Title of the list of notes the model failed on",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notas sin resumir"
           }
         }
       }
@@ -27011,6 +27099,19 @@
         }
       }
     },
+    "The model could not finish this note (it may have been busy, low on memory or timed out). It is tried again later." : {
+      "comment" : "Note Insights: why a note could not be summarized (temporary)",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El modelo no pudo terminar esta nota (puede haber estado ocupado, con poca memoria o agotar el tiempo). Se vuelve a intentar más tarde."
+          }
+        }
+      }
+    },
     "The new device shows six words. Compare them with the words of its request below." : {
       "extractionState" : "manual",
       "generatesSymbol" : false,
@@ -29452,6 +29553,19 @@
         }
       }
     },
+    "This note is too long for the on-device model, even in parts. It is not asked again unless the note changes." : {
+      "comment" : "Note Insights: why a note could not be summarized (context window)",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta nota es demasiado larga para el modelo del dispositivo, incluso por partes. No se vuelve a intentar a menos que la nota cambie."
+          }
+        }
+      }
+    },
     "This note reached the 60 minute limit." : {
       "extractionState" : "manual",
       "generatesSymbol" : false,
@@ -30360,6 +30474,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reintentar"
+          }
+        }
+      }
+    },
+    "Try All Again" : {
+      "comment" : "Button: ask the model again about every note that failed",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar todas"
           }
         }
       }

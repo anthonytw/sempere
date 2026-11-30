@@ -3,6 +3,27 @@ import Sempere
 
 // MARK: - Failed generations, remembered per device (D16)
 
+/// Why a generation failed, for the back-off and for the words the Note Insights screen shows (design 1.2 D31).
+public enum InsightsFailureKind: String, Codable, Hashable, Sendable {
+    /// The model refused the text (its guardrail: "may contain unsafe content"). Permanent for that text.
+    case guardrail
+    /// The text does not fit the model's context window, even in halves. Permanent for that text.
+    case contextTooLong
+    /// Anything else (model busy, unavailable, low memory, a timeout): asked again after `failedFor`.
+    case transient
+
+    /// A failure that asking again cannot change: the note waits until its text (or the model) changes, or the owner asks.
+    public var isPermanent: Bool { self != .transient }
+
+    public static func classify(_ error: Error) -> InsightsFailureKind {
+        switch error as? InsightsProviderError {
+        case .refused?: return .guardrail
+        case .contextOverflow?: return .contextTooLong
+        default: return .transient
+        }
+    }
+}
+
 /// Notes whose generation failed on this device, so the scheduling policy backs off instead of asking the model again
 /// on every run (D16: on a real library about one note in twenty was refused by the model's guardrail; each run asked
 /// again, and with `--limit` the refusals came first and crowded out the notes behind them). Keyed by the note's
@@ -20,12 +41,27 @@ public struct InsightsFailureMemo: Codable, Hashable, Sendable {
         public var identity: String
         /// The model refused (a guardrail): that answer does not change by asking again.
         public var refused: Bool
+        /// Why it failed; nil in an entry of an earlier build (`refused` then says guardrail or transient).
+        public var kind: InsightsFailureKind?
         /// Seconds since 1970 of the latest failure.
         public var at: Double
         public var count: Int
         /// Why it first failed (the error's words, at most `maxReason` UTF-8 bytes), so a later pass can say why the note
         /// waits ("Process Now"'s outcome); nil in an entry of an earlier build.
         public var reason: String?
+
+        /// The failure's kind (an entry of an earlier build: from `refused`).
+        public var failure: InsightsFailureKind { kind ?? (refused ? .guardrail : .transient) }
+    }
+
+    /// A note this device could not summarize, as the screen and `insights status` list it.
+    public struct Failed: Hashable, Sendable {
+        public var note: UUID
+        public var kind: InsightsFailureKind
+        /// The error's words (English, for logs and the CLI); the app words the kind itself.
+        public var reason: String?
+        public var count: Int
+        public var at: Date
     }
 
     /// A reason is at most this many UTF-8 bytes (cut at a character boundary).
@@ -42,7 +78,8 @@ public struct InsightsFailureMemo: Codable, Hashable, Sendable {
         return out
     }
 
-    /// A refusal is asked again after this long; any other failure after `failedFor`.
+    /// A topic's refusal is asked again after this long; any other topic failure after `failedFor`. A note's guardrail or
+    /// context failure is permanent for its text (D31, `Entry.failure`).
     public static let refusedFor: TimeInterval = 30 * 24 * 3600
     public static let failedFor: TimeInterval = 24 * 3600
     /// The file is bounded: at most this many notes are remembered (the oldest failures go first).
@@ -134,10 +171,10 @@ public struct InsightsFailureMemo: Codable, Hashable, Sendable {
     /// Remembers that generating `note` at `hash` with `identity` failed with `error` at `now`.
     public mutating func record(note: UUID, hash: String, identity: GenerationIdentity, error: Error, now: Date) {
         let id = note.uuidString.lowercased(), key = Self.key(identity)
-        var refused = false
-        if case InsightsProviderError.refused = error { refused = true }
+        let kind = InsightsFailureKind.classify(error)
+        let refused = kind == .guardrail
         let previous = notes[id].flatMap { $0.hash == hash && $0.identity == key ? $0 : nil }
-        notes[id] = Entry(hash: hash, identity: key, refused: refused, at: now.timeIntervalSince1970, count: (previous?.count ?? 0) + 1,
+        notes[id] = Entry(hash: hash, identity: key, refused: refused, kind: kind, at: now.timeIntervalSince1970, count: (previous?.count ?? 0) + 1,
                           reason: previous?.reason ?? Self.capped(String(describing: error)))
         if notes.count > Self.maxEntries, let oldest = notes.min(by: { ($0.value.at, $0.key) < ($1.value.at, $1.key) })?.key {
             notes[oldest] = nil
@@ -158,7 +195,7 @@ public struct InsightsFailureMemo: Codable, Hashable, Sendable {
         if let error, case InsightsProviderError.refused = error { refused = true }
         let previous = topics[scope].flatMap { $0.hash == membersHash && $0.identity == key ? $0 : nil }
         let why = error.map { Self.capped(String(describing: $0)) } ?? "nothing survived the fact check"
-        topics[scope] = Entry(hash: membersHash, identity: key, refused: refused, at: now.timeIntervalSince1970,
+        topics[scope] = Entry(hash: membersHash, identity: key, refused: refused, kind: nil, at: now.timeIntervalSince1970,
                               count: (previous?.count ?? 0) + 1, reason: previous?.reason ?? why)
         if topics.count > Self.maxEntries, let oldest = topics.min(by: { ($0.value.at, $0.key) < ($1.value.at, $1.key) })?.key {
             topics[oldest] = nil
@@ -185,9 +222,33 @@ public struct InsightsFailureMemo: Codable, Hashable, Sendable {
         var out: [UUID: Date] = [:]
         for n in current {
             guard let e = notes[n.id.uuidString.lowercased()], e.hash == n.hash, e.identity == key else { continue }
+            // D31: a guardrail or context failure is permanent for this text: no floor ("Process Now") lifts it, only
+            // a changed text or model (the key above), `--force`, or an explicit "Try Again" (`forget`).
+            if e.failure.isPermanent { out[n.id] = .distantFuture; continue }
             if let floor = ignoringBefore, e.at < floor.timeIntervalSince1970 { continue }
-            out[n.id] = Date(timeIntervalSince1970: e.at + (e.refused ? Self.refusedFor : Self.failedFor))
+            out[n.id] = Date(timeIntervalSince1970: e.at + Self.failedFor)
         }
         return out
+    }
+
+    /// The notes of `current` (id and hash) whose last generation failed for this same text with this same model, newest
+    /// failure first: what the screen lists as "could not be summarized".
+    /// `identity` nil (no model here, `sempere insights status` on Linux): any model's failure of this text counts.
+    public func failed(notes current: [(id: UUID, hash: String)], identity: GenerationIdentity?) -> [Failed] {
+        let key = identity.map(Self.key)
+        var out: [Failed] = []
+        for n in current {
+            guard let e = notes[n.id.uuidString.lowercased()], e.hash == n.hash, key == nil || e.identity == key else { continue }
+            out.append(Failed(note: n.id, kind: e.failure, reason: e.reason, count: e.count, at: Date(timeIntervalSince1970: e.at)))
+        }
+        return out.sorted { ($0.at, $1.note.uuidString) > ($1.at, $0.note.uuidString) }
+    }
+
+    /// Forgets the failures of `ids` ("Try Again"), or of every note with `nil`; how many were forgotten.
+    @discardableResult
+    public mutating func forget(notes ids: Set<UUID>?) -> Int {
+        let drop = notes.keys.filter { k in ids.map { UUID(uuidString: k).map($0.contains) ?? false } ?? true }
+        for k in drop { notes[k] = nil }
+        return drop.count
     }
 }

@@ -293,6 +293,25 @@ public struct InsightsReader: Sendable {
         public var compatibility: String
         public var devices: [DeviceStatus]
         public var ignoredFiles: Int
+        /// Notes this device could not summarize for their current text (its failure memo, D31); `InsightsReader` leaves it
+        /// empty, the callers with a memo fill it.
+        public var failedNotes: [FailedNote] = []
+    }
+
+    /// A note this device could not summarize, and why (kind: `guardrail`, `contextTooLong`, `transient`).
+    public struct FailedNote: Hashable, Sendable, Codable {
+        public var note: String
+        public var title: String
+        public var kind: String
+        public var permanent: Bool
+        public var reason: String?
+        public var count: Int
+        public var at: Date
+
+        public init(note: String, title: String, kind: String, permanent: Bool, reason: String?, count: Int, at: Date) {
+            self.note = note; self.title = title; self.kind = kind; self.permanent = permanent
+            self.reason = reason; self.count = count; self.at = at
+        }
     }
 
     public struct MapStatus: Hashable, Sendable, Codable {

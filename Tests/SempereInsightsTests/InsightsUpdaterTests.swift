@@ -204,9 +204,9 @@ final class InsightsUpdaterTests: TempDirTestCase {
         XCTAssertEqual(refusing.calls, 1)
         XCTAssertTrue(second.notes.contains("1 notes backed off (failed earlier; --force to retry)"), "\(second.notes)")
         _ = try await runRefusing(at: now.addingTimeInterval(InsightsFailureMemo.refusedFor + 60))
-        XCTAssertEqual(refusing.calls, 2, "asked again after the back-off")
+        XCTAssertEqual(refusing.calls, 1, "a guardrail refusal is permanent for the text (D31): never asked again after a month")
         _ = try await runRefusing(at: now.addingTimeInterval(InsightsFailureMemo.refusedFor + 120), force: true)
-        XCTAssertEqual(refusing.calls, 3, "--force asks at once")
+        XCTAssertEqual(refusing.calls, 2, "--force asks at once")
         // A changed text is a new question.
         var memo = InsightsFailureMemo()
         let id = UUID(), model = GenerationIdentity(model: "m", os: "1", prompt: 2)
@@ -216,6 +216,82 @@ final class InsightsUpdaterTests: TempDirTestCase {
         XCTAssertTrue(memo.backoff(notes: [(id, "h1")], identity: GenerationIdentity(model: "m", os: "1", prompt: 3)).isEmpty)
         memo.clear(note: id)
         XCTAssertTrue(memo.notes.isEmpty)
+    }
+
+    // MARK: Failures: classification, permanence, retry (D31)
+
+    func testProviderErrorsAreClassified() {
+        XCTAssertEqual(InsightsFailureKind.classify(InsightsProviderError.refused("a guardrail")), .guardrail)
+        XCTAssertEqual(InsightsFailureKind.classify(InsightsProviderError.contextOverflow), .contextTooLong)
+        XCTAssertEqual(InsightsFailureKind.classify(InsightsProviderError.failed("busy")), .transient)
+        XCTAssertEqual(InsightsFailureKind.classify(InsightsProviderError.unavailable(.notReady)), .transient)
+        XCTAssertEqual(InsightsFailureKind.classify(CancellationError()), .transient)
+        XCTAssertTrue(InsightsFailureKind.guardrail.isPermanent && InsightsFailureKind.contextTooLong.isPermanent)
+        XCTAssertFalse(InsightsFailureKind.transient.isPermanent)
+    }
+
+    /// A permanent failure is held back whatever the "Process Now" floor says; a transient one is not; a changed text, a
+    /// changed model, or a Try Again (`forget`) lifts it.
+    func testPermanentFailuresIgnoreTheProcessNowFloorAndLiftOnChange() throws {
+        var memo = InsightsFailureMemo()
+        let guard1 = UUID(), long = UUID(), busy = UUID()
+        let model = GenerationIdentity(model: "m", os: "1", prompt: 2)
+        memo.record(note: guard1, hash: "h", identity: model, error: InsightsProviderError.refused("a guardrail"), now: now)
+        memo.record(note: long, hash: "h", identity: model, error: InsightsProviderError.contextOverflow, now: now)
+        memo.record(note: busy, hash: "h", identity: model, error: InsightsProviderError.failed("busy"), now: now)
+        let all = [(guard1, "h"), (long, "h"), (busy, "h")]
+        let later = now.addingTimeInterval(10)
+        let held = memo.backoff(notes: all, identity: model, ignoringBefore: later)
+        XCTAssertEqual(Set(held.keys), [guard1, long], "Process Now asks the busy one again, not the refused ones")
+        XCTAssertEqual(held[guard1], .distantFuture)
+        XCTAssertEqual(memo.backoff(notes: [(guard1, "other text")], identity: model, ignoringBefore: later).count, 0, "new text, new question")
+        XCTAssertEqual(memo.backoff(notes: all, identity: GenerationIdentity(model: "m", os: "2", prompt: 2), ignoringBefore: later).count, 0,
+                       "a new model tries again")
+        XCTAssertEqual(memo.failed(notes: all, identity: model).map(\.kind).sorted { $0.rawValue < $1.rawValue }, [.contextTooLong, .guardrail, .transient])
+        XCTAssertEqual(memo.forget(notes: [guard1]), 1)
+        XCTAssertNil(memo.backoff(notes: all, identity: model, ignoringBefore: later)[guard1])
+        XCTAssertEqual(memo.forget(notes: nil), 2)
+        XCTAssertTrue(memo.notes.isEmpty)
+    }
+
+    /// An entry of an earlier build has no kind: its `refused` flag says guardrail, so it is permanent too.
+    func testAnEntryWithoutAKindReadsFromRefused() throws {
+        let json = #"{"notes":{"\#(UUID().uuidString.lowercased())":{"hash":"h","identity":"m 1 2","refused":true,"at":1,"count":1}}}"#
+        let memo = try JSONDecoder().decode(InsightsFailureMemo.self, from: Data(json.utf8))
+        XCTAssertEqual(memo.notes.values.first?.failure, .guardrail)
+    }
+
+    /// The updater never stops at failures: every note after the refused ones is still made, and a refused note is not asked
+    /// again in the next run, however the floor is set; its text changing, or a forced run, asks again.
+    func testARefusedNoteIsNotAskedAgainUntilItsTextChanges() async throws {
+        let bad = try note("Bad", "Refusalmarker one. " + Self.physics[0])
+        for (i, t) in Self.physics.enumerated() { try note("Good\(i)", t) }
+        try enable()
+        let memoURL = try TestTemp.directory("d31-memo").appendingPathComponent("failures")
+        var s = FakeModelProvider.Script(); s.refuseTextsContaining = ["Refusalmarker"]
+        let model = FakeModelProvider(s)
+        func go(_ inputs: [InsightsNoteInput]? = nil, force: Bool = false) async throws -> InsightsUpdateReport {
+            var o = InsightsUpdateOptions()
+            o.now = now; o.force = force; o.failureMemo = memoURL; o.ignoreSettle = true; o.ignoreBackoffBefore = now
+            o.platform = .init(platform: "mac", os: "macOS 27.2")
+            return try await InsightsUpdater(vault: vault, model: model, embedder: nil, deviceState: state, app: "test/1")
+                .run(o, notes: try inputs ?? self.inputs())
+        }
+        let first = try await go()
+        XCTAssertEqual(first.generated.count, 3)
+        XCTAssertEqual(Array(first.failures.keys), [bad.uuidString.lowercased()])
+        let calls = model.log.count
+        let second = try await go()
+        XCTAssertEqual(model.log.count, calls, "no model call: the refused note waits")
+        XCTAssertEqual(second.backedOff, 1)
+        // Its text changes: asked at once, and made.
+        var changed = try inputs()
+        let i = try XCTUnwrap(changed.firstIndex { $0.id == bad })
+        changed[i].text = Self.physics[1] + " Rewritten."
+        changed[i].hash = InsightsText.hash(changed[i].text)
+        let third = try await go(changed)
+        XCTAssertEqual(third.generated, [bad.uuidString.lowercased()])
+        XCTAssertTrue(InsightsFailureMemo.load(from: memoURL, vault: vault).notes.isEmpty)
     }
 
     func testEmbeddingsOnlyWithoutAModel() async throws {
