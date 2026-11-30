@@ -31,7 +31,10 @@ extension InsightsEveryDeviceTests {
     func testADeviceWhoseModelLacksTheNotesLanguageLeavesThemToAnotherAndSaysSo() async throws {
         for (i, t) in Self.physics.enumerated() { try note("N\(i)", t) }
         let notes = try spanishNotes()
+        // The Mac runs the phone's OS major: a summary made under another one is stale for it by design (D10), and a Mac
+        // that cannot write Spanish would then report the phone's summaries as notes it must leave.
         var noSpanish = FakeModelProvider.Script(); noSpanish.unsupportedLanguages = ["es"]
+        noSpanish.identity = model().identity
         let mac = FakeModelProvider(noSpanish), phone = model()
         let memo = tmp.appendingPathComponent("mac-memo.json")
         let copy = tmp.appendingPathComponent("B.sempere")
