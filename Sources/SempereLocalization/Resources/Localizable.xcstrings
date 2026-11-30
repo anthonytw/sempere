@@ -7728,6 +7728,19 @@
         }
       }
     },
+    "Copy what the nearby link did, to send to the developer" : {
+      "comment" : "Tooltip of the Copy Nearby Log button",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia lo que hizo el enlace cercano, para enviarlo al desarrollador"
+          }
+        }
+      }
+    },
     "Copying note %lld of %lld" : {
       "comment" : "Make a Copy progress: note number, notes in all",
       "extractionState" : "manual",
@@ -22563,6 +22576,18 @@
         }
       }
     },
+    "Sempere nearby log" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registro cercano de Sempere"
+          }
+        }
+      }
+    },
     "Sempere needs the Local Network permission to find the other device nearby. Allow it in Settings; until then the approval comes with the next sync." : {
       "comment" : "Join screen and Add Device: the direct link is blocked by the Local Network permission",
       "extractionState" : "manual",
@@ -22951,6 +22976,31 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Formas sin convertir"
+          }
+        }
+      }
+    },
+    "Share" : {
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir"
+          }
+        }
+      }
+    },
+    "Share the nearby log" : {
+      "comment" : "Tooltip of the share button",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir el registro del enlace cercano"
           }
         }
       }
