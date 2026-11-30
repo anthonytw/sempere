@@ -462,7 +462,7 @@ struct AddDeviceSheet: View {
                         if let reply { done(String(localized: "“\(reply.deviceName)” was added.", comment: "After an approval")) }
                         dismiss()
                     }
-                    .help(reply == nil ? "Close without approving" : "Close")
+                    .help(reply == nil ? LocalizedStringKey("Close without approving") : LocalizedStringKey("Close"))
                 }
             }
             .disabled(working)

@@ -89,6 +89,9 @@ final class NearbyJoinRuntime {
     var sessionToken: UUID?
     var session: Task<Void, Never>?
     var sessionConnection: (any NearbyJoinConnection)?
+    /// The remote address of the session's connection (nil when the transport does not tell): only a new connection from
+    /// the same address may take the session over (audit A-03).
+    var sessionHost: String?
     /// The session's request and nonce, once it waits for the approval.
     var pending: (request: JoinRequest, nonce: Data)?
     var decision: NearbyDecision?
@@ -149,6 +152,7 @@ final class NearbyJoinRuntime {
         sessionConnection?.abort()
         session = nil
         sessionConnection = nil
+        sessionHost = nil
         sessionToken = nil
         pending = nil
         decision = nil
@@ -293,7 +297,7 @@ extension AppModelCore {
                 })
                 NearbyLog.shared.record("home", "accept: session ended \(ending) after \(Int((ContinuousClock.now - began).components.seconds)) s")
             } catch {
-                NearbyLog.shared.record("home", "accept: session failed after \(Int((ContinuousClock.now - began).components.seconds)) s: \(LogSafe.describe(error)) \(error)")
+                NearbyLog.shared.record("home", "accept: session failed after \(Int((ContinuousClock.now - began).components.seconds)) s: \(LogSafe.describe(error))")
                 if !Task.isCancelled { self?.nearbyLinkDropped(error, host: host) }
             }
             self?.nearbyConnectionEnded(token)
@@ -317,12 +321,13 @@ extension AppModelCore {
         // Approved already (through a target, or in an earlier session): the reply at once.
         if let sealed = await nearbySealedReply(current, request, nonce) { return .reply(sealed) }
         guard let handshake = nearby.handshakes[token] else { return .refuse(.closed) }
-        // The same request again (the same key, so the same device) while its old session still holds home: that session is a
+        // The same request again (the same key, from the same address) while its old session still holds home: that session is a
         // stale one (the device left without closing it, a phone that slept or a join screen opened again, and home has not
         // noticed yet: its keepalive takes about 30 seconds, its session limit ten minutes). The new connection takes over,
         // else the device is told `busy` until the dead one ends.
-        if nearby.sessionToken != nil, nearby.sessionToken != token, nearby.pending?.request.commitment == request.commitment {
-            NearbyLog.shared.record("home", "request: the same device again, its old session is replaced")
+        if nearby.sessionToken != nil, nearby.sessionToken != token, nearby.pending?.request.commitment == request.commitment,
+           let host = handshake.host, host == nearby.sessionHost {
+            NearbyLog.shared.record("home", "request: the same device again (same address), its old session is replaced")
             nearby.endSession()
         }
         guard nearby.sessionToken == nil else {
@@ -334,6 +339,7 @@ extension AppModelCore {
         nearby.sessionToken = token
         nearby.session = handshake.task
         nearby.sessionConnection = connection
+        nearby.sessionHost = handshake.host
         nearby.decision = nil
         nearby.pending = (request, nonce)
         nearbyApproving = .connected
@@ -661,7 +667,7 @@ extension AppModelCore {
                 }
             } catch {
                 guard gen == generation, !Task.isCancelled else { return }
-                NearbyLog.shared.record("join", "attempt: failed: \(LogSafe.describe(error)) \(error)\(waited.isSet ? " (after home had the request)" : "")")
+                NearbyLog.shared.record("join", "attempt: failed: \(LogSafe.describe(error))\(waited.isSet ? " (after home had the request)" : "")")
                 switch error {
                 case NearbyJoinError.notThisVault:
                     resting[peer] = .now + Self.nearbyRefusedRest

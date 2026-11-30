@@ -220,8 +220,8 @@ extension AppModelSuites {
         }
 
         /// A device whose old session is still held on home (it slept or left without closing, home's keepalive has not noticed)
-        /// connects again with the same request: the new session replaces the stale one instead of being told `busy`.
-        @Test func theSameDeviceReplacesItsStaleSession() async throws {
+        /// connects again with the same request from the same address: the new session replaces the stale one instead of being told `busy`.
+        @Test func theSameDeviceFromTheSameAddressReplacesItsStaleSession() async throws {
             let w = try await Self.asked()
             defer { w.home.model.close(); w.pad.model.close() }
             w.home.model.startNearbyApproving()
@@ -237,15 +237,47 @@ extension AppModelSuites {
             let peer = try #require(seen.first)
             let timeouts = NearbyJoin.Timeouts(handshake: .seconds(3), session: .seconds(8))
             let firstWaiting = NearbyFlag(), secondWaiting = NearbyFlag()
-            let first = Task { try await NearbyJoiner.run(on: try await w.link.open(peer), request: raw, nonce: NearbyJoin.randomBytes(32),
+            let first = Task { try await NearbyJoiner.run(on: try await w.link.open(peer, from: "10.0.0.7"), request: raw, nonce: NearbyJoin.randomBytes(32),
                                                           identity: identity, timeouts: timeouts) { firstWaiting.set() } }
             #expect(await TS.waitUntil(timeout: .seconds(5)) { firstWaiting.isSet })
-            let second = Task { try await NearbyJoiner.run(on: try await w.link.open(peer), request: raw, nonce: NearbyJoin.randomBytes(32),
+            let second = Task { try await NearbyJoiner.run(on: try await w.link.open(peer, from: "10.0.0.7"), request: raw, nonce: NearbyJoin.randomBytes(32),
                                                            identity: identity, timeouts: timeouts) { secondWaiting.set() } }
             #expect(await TS.waitUntil(timeout: .seconds(5)) { secondWaiting.isSet })
             #expect(w.home.model.nearbyRequests.count == 1)
             first.cancel(); second.cancel()
             _ = try? await first.value; _ = try? await second.value
+        }
+
+        /// The request travels in the clear, so a listener can replay it (audit A-03): from another address it gets `busy` and the
+        /// real device's session stays.
+        @Test func aReplayedRequestFromAnotherAddressDoesNotTakeTheSession() async throws {
+            let w = try await Self.asked()
+            defer { w.home.model.close(); w.pad.model.close() }
+            w.home.model.startNearbyApproving()
+            // Not the pad's join loop (it would take the session back): two sessions by hand, with the pad's request and key.
+            let url = try #require(w.pad.model.vaultURL)
+            let file = try #require(w.pad.model.joinRequestedFile(w.pad.vaultID))
+            let raw = try Data(contentsOf: url.appendingPathComponent("joins").appendingPathComponent(file))
+            let identity = try #require(w.pad.model.joinIdentity)
+            let seen = SeenPeers()
+            let browsing = w.link.browse(found: { seen.set($0) }, onFailure: {})
+            defer { browsing.stop() }
+            #expect(await TS.waitUntil(timeout: .seconds(5)) { seen.first != nil })
+            let peer = try #require(seen.first)
+            let timeouts = NearbyJoin.Timeouts(handshake: .seconds(3), session: .seconds(8))
+            let firstWaiting = NearbyFlag(), secondWaiting = NearbyFlag()
+            let first = Task { try await NearbyJoiner.run(on: try await w.link.open(peer, from: "10.0.0.7"), request: raw, nonce: NearbyJoin.randomBytes(32),
+                                                          identity: identity, timeouts: timeouts) { firstWaiting.set() } }
+            #expect(await TS.waitUntil(timeout: .seconds(5)) { firstWaiting.isSet })
+            let second = Task { try await NearbyJoiner.run(on: try await w.link.open(peer, from: "10.0.0.99"), request: raw, nonce: NearbyJoin.randomBytes(32),
+                                                           identity: identity, timeouts: timeouts) { secondWaiting.set() } }
+            let outcome = try await second.value
+            #expect(outcome == .refused(.busy))
+            #expect(!secondWaiting.isSet)
+            #expect(w.home.model.nearby.sessionHost == "10.0.0.7")
+            #expect(w.home.model.nearbyRequests.count == 1)
+            first.cancel()
+            _ = try? await first.value
         }
 
         /// Declined on home: the iPad is told over the link, and (since any device that knows the vault's id could say

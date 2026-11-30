@@ -4,4 +4,5 @@
   Apple Intelligence model can write: a device whose model lacks a note's language leaves it to one that has it, says so
   on the Insights screen, and no longer counts it as a failure.
 - Note Insights: the switch in Settings always says why it cannot be changed (locked, read-only, removed from the vault),
-  and a settings file this device cannot read is reported instead of turning Note Insights off by itself.
+  and a settings file this device cannot read is named on the Insights screen instead of showing the switch off. (Syncing
+  the `insights/` folder still skips a run while that file is unreadable, without a message; nothing is lost.)

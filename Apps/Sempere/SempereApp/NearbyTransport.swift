@@ -427,11 +427,10 @@ final class NWNearbyConnection: NearbyJoinConnection, @unchecked Sendable {
     func startOutgoing(on queue: DispatchQueue) async throws {
         let once = Once()
         let side = self.side
-        let waits = WaitCounter()
+        let graceStarted = WaitCounter()
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
             connection.stateUpdateHandler = { [connection] state in
                 NWNearbyTransport.log(side, "outgoing: \(state), \(NWNearbyTransport.describe(connection.currentPath))")
-                let mark = waits.bump()
                 switch state {
                 case .ready:
                     once.run { cont.resume() }
@@ -439,13 +438,17 @@ final class NWNearbyConnection: NearbyJoinConnection, @unchecked Sendable {
                     connection.cancel()
                     once.run { cont.resume(throwing: error) }
                 case .waiting(let error):
-                    // Not yet failed: the link may still come up (see `connectGrace`); a state change in the meantime
-                    // (`waits.bump`) cancels this check.
+                    // Not yet failed: the link may still come up (see `connectGrace`). The grace runs from the FIRST
+                    // `.waiting` only: later state changes (waiting, preparing, waiting again) must not restart it, or a
+                    // flapping path would hold the attempt open forever. A connection that is ready by then is left alone
+                    // (`once` has run).
+                    guard graceStarted.bump() == 1 else { break }
                     queue.asyncAfter(deadline: .now() + Self.connectGrace) { [connection] in
-                        guard waits.current == mark else { return }
-                        NWNearbyTransport.log(side, "outgoing: still waiting after \(Self.connectGrace), giving up (\(error))")
-                        connection.cancel()
-                        once.run { cont.resume(throwing: error) }
+                        once.run {
+                            NWNearbyTransport.log(side, "outgoing: still waiting after \(Self.connectGrace), giving up (\(error))")
+                            connection.cancel()
+                            cont.resume(throwing: error)
+                        }
                     }
                 case .cancelled:
                     once.run { cont.resume(throwing: NearbyJoinError.closed) }

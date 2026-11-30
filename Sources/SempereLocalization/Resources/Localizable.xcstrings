@@ -7417,6 +7417,19 @@
         }
       }
     },
+    "Close without approving" : {
+      "comment" : "Tooltip of the close button of Add Device before a device was approved",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar sin aprobar"
+          }
+        }
+      }
+    },
     "Close without taking over" : {
       "extractionState" : "manual",
       "generatesSymbol" : false,
@@ -7722,6 +7735,19 @@
         }
       }
     },
+    "Convert" : {
+      "comment" : "Button that converts handwriting to an equation",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convertir"
+          }
+        }
+      }
+    },
     "Convert Handwriting to Math" : {
       "comment" : "Settings toggle: Convert to Math feature",
       "extractionState" : "manual",
@@ -7796,6 +7822,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copia hecha"
+          }
+        }
+      }
+    },
+    "Copy Nearby Log" : {
+      "comment" : "Button that copies the nearby join's event log (for the developer)",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar registro cercano"
           }
         }
       }
@@ -13995,6 +14034,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ubicación"
+          }
+        }
+      }
+    },
+    "Log Copied" : {
+      "comment" : "Button after the nearby log was copied (the log: masculine in Spanish; unlike the secret key's feminine Copied)",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiado"
           }
         }
       }
@@ -22248,6 +22300,19 @@
         }
       }
     },
+    "Saving" : {
+      "comment" : "Recording widget accessibility label: the recording is being saved",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardando"
+          }
+        }
+      }
+    },
     "Saving Voice Note" : {
       "comment" : "Widget and control title while a stopped voice note is encrypted",
       "extractionState" : "manual",
@@ -22283,6 +22348,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardando la nota de voz…"
+          }
+        }
+      }
+    },
+    "Saving…" : {
+      "comment" : "Recording widget: the recording is being saved",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardando…"
           }
         }
       }
@@ -33149,6 +33227,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "la carpeta"
+          }
+        }
+      }
+    },
+    "the language of some notes" : {
+      "comment" : "Note Insights: names a language the model refused for notes whose language was not detected; follows “cannot write”",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el idioma de algunas notas"
           }
         }
       }

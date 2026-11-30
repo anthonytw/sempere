@@ -22,9 +22,12 @@ public struct InsightsNoteInput: Hashable, Sendable {
     public var transcript: String
     public var notebook: String?
     public var tags: [String]
+    /// False when the note has no detected language (`language` is then the fallback, not a finding).
+    public var languageKnown: Bool
 
     public init(id: UUID, title: String, text: String, hash: String, language: String, modified: Date?, deleted: Bool,
-                transcript: String, notebook: String?, tags: [String]) {
+                transcript: String, notebook: String?, tags: [String], languageKnown: Bool = true) {
+        self.languageKnown = languageKnown
         self.id = id; self.title = title; self.text = text; self.hash = hash; self.language = language; self.modified = modified
         self.deleted = deleted; self.transcript = transcript; self.notebook = notebook; self.tags = tags
     }
@@ -44,7 +47,8 @@ public enum InsightsNotes {
             let text = InsightsText.text(pageTexts: s.pageTexts, transcripts: transcripts)
             return InsightsNoteInput(id: s.id, title: s.title, text: text, hash: InsightsText.hash(text),
                                      language: InsightsLanguage.of(s.lang), modified: s.modified, deleted: s.deleted,
-                                     transcript: transcripts.joined(separator: "\n\n"), notebook: s.notebook, tags: s.tags)
+                                     transcript: transcripts.joined(separator: "\n\n"), notebook: s.notebook, tags: s.tags,
+                                     languageKnown: s.lang != nil)
         }
     }
 
@@ -335,9 +339,12 @@ public struct InsightsUpdater: Sendable {
                     report.generated.append(id.uuidString.lowercased())
                     memo.clear(note: id)
                 } catch InsightsProviderError.unsupportedLanguage {
-                    // The model refused the language after all (it said it supported it): the same as above.
+                    // The model refused the language after all (its support check is a guess; this call is the authority):
+                    // the same as above. Named by the insight language when set, else the note's detected one; a note with
+                    // none is counted under "und" (undetermined), never under the fallback "en" it was sent as.
                     generations -= 1
-                    report.unsupportedLanguages[InsightsLanguage.primary(settings.language ?? note.language), default: 0] += 1
+                    let refused = settings.language.map(InsightsLanguage.primary) ?? (note.languageKnown ? InsightsLanguage.primary(note.language) : "und")
+                    report.unsupportedLanguages[refused, default: 0] += 1
                 } catch {
                     // A cancellation is not the note's failure: no back-off, and the run stops.
                     if error is CancellationError || Task.isCancelled { generations -= 1; cancelled = true; break planLoop }

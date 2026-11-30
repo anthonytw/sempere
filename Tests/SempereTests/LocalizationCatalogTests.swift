@@ -525,7 +525,18 @@ struct SwiftLiteral {
         #"\bmessage:\s*$"#,
     ]
 
-    var isLocalizing: Bool { Self.localizingSinks.contains { before.range(of: $0, options: .regularExpression) != nil } }
+    /// The same sinks for a literal in a ternary's branches (`Button(copied ? "Copied" : "Copy", ...)`, which the plain
+    /// sinks missed: "Copy Nearby Log" had no catalog entry and no test noticed). The condition holds no comma or
+    /// line break (so a later `systemImage: x ? "a" : "b"` argument is not taken for a title); an earlier branch's body is masked to underscores.
+    static let ternarySinks: [String] = localizingSinks.compactMap { (sink: String) -> [String]? in
+        guard sink.hasSuffix(#"\(\s*$"#) else { return nil }
+        let head = String(sink.dropLast(#"\s*$"#.count))
+        return [head + #"[^\n,]*(?<!\?)\?(?!\?)\s*$"#, head + #"[^\n,]*(?<!\?)\?(?!\?)\s*"_*"\s*:\s*$"#]
+    }.flatMap { $0 }
+
+    var isLocalizing: Bool {
+        (Self.localizingSinks + Self.ternarySinks).contains { before.range(of: $0, options: .regularExpression) != nil }
+    }
     var isBypass: Bool { Self.bypassSinks.contains { before.range(of: $0, options: .regularExpression) != nil } }
     var hasLetters: Bool { (key ?? body).unicodeScalars.contains { CharacterSet.letters.contains($0) } }
 

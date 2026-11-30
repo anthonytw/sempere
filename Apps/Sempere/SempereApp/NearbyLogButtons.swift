@@ -25,7 +25,7 @@ struct NearbyLogButtons: View {
 
     var body: some View {
         HStack {
-            Button(copied ? "Copied" : "Copy Nearby Log", systemImage: copied ? "checkmark" : "doc.on.doc") {
+            Button(copied ? LocalizedStringKey("Log Copied") : LocalizedStringKey("Copy Nearby Log"), systemImage: copied ? "checkmark" : "doc.on.doc") {
                 UIPasteboard.general.string = text()
                 copied = true
                 Task {

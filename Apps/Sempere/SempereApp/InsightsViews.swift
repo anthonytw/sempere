@@ -45,7 +45,11 @@ enum InsightsText {
 
     /// The languages this device's model cannot write, as names ("Spanish and French"), in the device's language.
     static func languageNames(_ tags: [String]) -> String {
-        ListFormatter.localizedString(byJoining: tags.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 })
+        // "und" (a refusal for a note with no detected language) has no name: it reads as "some notes' language".
+        ListFormatter.localizedString(byJoining: tags.map {
+            $0 == "und" ? String(localized: "the language of some notes", comment: "Note Insights: names a language the model refused for notes whose language was not detected; follows “cannot write”")
+                : (Locale.current.localizedString(forLanguageCode: $0) ?? $0)
+        })
     }
 
     /// This device's model cannot write the language of some notes (or the insight language): another device makes them.
