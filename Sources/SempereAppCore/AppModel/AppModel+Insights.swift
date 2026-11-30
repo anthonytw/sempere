@@ -724,8 +724,7 @@ extension AppModelCore {
 
     /// "Try Again" on the failure list (D31): forgets this device's remembered failures of `notes` (nil: every note) and
     /// asks the model again: each note by a pass of its own that forces past the back-off (queued behind a running pass,
-    /// whose own copy of the memo may still hold the entry), or a "Process Now" for all (the screen disables it while a
-    /// pass runs). The memo file is read and written off the main actor.
+    /// whose own copy of the memo may still hold the entry). The memo file is read and written off the main actor.
     public func retryInsightsFailures(notes: [UUID]? = nil) {
         guard let vault, insights.mode == .on, let url = insightsFailureMemoURL else { return }
         let gen = generation
@@ -745,7 +744,9 @@ extension AppModelCore {
             if let notes {
                 for n in notes { self.requestNoteInsights(n, redo: true) }
             } else {
-                self.requestInsightsPass(force: true)
+                // Each listed note by its own forced pass, as the per-note path does (a "Process Now" does not force, and
+                // does nothing when a pass holds the slot).
+                for n in gone { self.requestNoteInsights(n, redo: true) }
             }
         }
     }
@@ -1044,7 +1045,8 @@ extension AppModelCore {
             // not seen before in this pass counts as progress, so a memo that cannot be kept cannot loop.
             let newFailures = Set(report.failures.keys.filter { UUID(uuidString: $0) != nil }).subtracting(failedInPass)
             failedInPass.formUnion(newFailures)
-            insights.progress?.skip(report.refusedMidPass + failedInPass.count)
+            insights.progress?.skip(report.refusedMidPass)
+            insights.progress?.failed(failedInPass.count)
             if report.generated.isEmpty && report.topics.isEmpty && newFailures.isEmpty { break }
             // A redo makes the note's insights once: the next run would find them current only by not being forced.
             if note != nil && redo { break }

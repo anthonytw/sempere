@@ -1737,6 +1737,55 @@
         }
       }
     },
+    "%lld notes are too long for the on-device model. See the list below." : {
+      "comment" : "Note Insights pass outcome: notes that do not fit the model",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld note is too long for the on-device model. See the list below."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notes are too long for the on-device model. See the list below."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld de notas son demasiado largas para el modelo del dispositivo. Mira la lista de abajo."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nota es demasiado larga para el modelo del dispositivo. Mira la lista de abajo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notas son demasiado largas para el modelo del dispositivo. Mira la lista de abajo."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes are waiting after an earlier failure. Process Now tries them again." : {
       "comment" : "Note Insights pass outcome",
       "extractionState" : "manual",
@@ -1779,55 +1828,6 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld notas esperan tras un fallo anterior. Procesar ahora las intenta de nuevo."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld notes are waiting after an earlier failure: %@. Process Now tries them again." : {
-      "comment" : "Note Insights pass outcome; %@ is the first error",
-      "extractionState" : "manual",
-      "generatesSymbol" : false,
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld note is waiting after an earlier failure: %@. Process Now tries it again."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld notes are waiting after an earlier failure: %@. Process Now tries them again."
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld de notas esperan tras un fallo anterior: %@. Procesar ahora las intenta de nuevo."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld nota espera tras un fallo anterior: %@. Procesar ahora la intenta de nuevo."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld notas esperan tras un fallo anterior: %@. Procesar ahora las intenta de nuevo."
                 }
               }
             }
@@ -2031,8 +2031,8 @@
         }
       }
     },
-    "%lld notes could not be summarized: %@" : {
-      "comment" : "Note Insights pass outcome; %@ is the first error",
+    "%lld notes could not be summarized this time. Process Now tries them again." : {
+      "comment" : "Note Insights pass outcome: temporary failures",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -2042,13 +2042,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld note could not be summarized: %@"
+                  "value" : "%lld note could not be summarized this time. Process Now tries it again."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld notes could not be summarized: %@"
+                  "value" : "%lld notes could not be summarized this time. Process Now tries them again."
                 }
               }
             }
@@ -2060,19 +2060,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "No se pudieron resumir %lld de notas: %@"
+                  "value" : "No se pudieron resumir %lld de notas esta vez. Procesar ahora lo intenta de nuevo."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "No se pudo resumir %lld nota: %@"
+                  "value" : "No se pudo resumir %lld nota esta vez. Procesar ahora lo intenta de nuevo."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "No se pudieron resumir %lld notas: %@"
+                  "value" : "No se pudieron resumir %lld notas esta vez. Procesar ahora las intenta de nuevo."
                 }
               }
             }
@@ -2514,6 +2514,55 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld notas omitidas (ya estaban en la bóveda o eran copias de notas importadas de otro archivo)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes were declined by the on-device model. See the list below." : {
+      "comment" : "Note Insights pass outcome: notes refused by the model's safety filter",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld note was declined by the on-device model. See the list below."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notes were declined by the on-device model. See the list below."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "El modelo del dispositivo rechazó %lld de notas. Mira la lista de abajo."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "El modelo del dispositivo rechazó %lld nota. Mira la lista de abajo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "El modelo del dispositivo rechazó %lld notas. Mira la lista de abajo."
                 }
               }
             }

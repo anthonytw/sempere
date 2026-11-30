@@ -311,6 +311,13 @@ final class InsightsUpdaterTests: TempDirTestCase {
         }
         let snapshot = InsightsStore(vault: vault).snapshot()
         XCTAssertEqual(memo.failed(inputs: ins, snapshot: snapshot, language: nil, identity: id).count, 0, "both are covered")
+        // A summary in another insight language, or of an older text, covers nothing.
+        XCTAssertEqual(memo.failed(inputs: ins, snapshot: snapshot, language: "fr", identity: id).count, 2, "outLang differs")
+        var older = ins
+        for i in older.indices { older[i].hash = InsightsText.hash(older[i].text + " more"); }
+        var memoOld = InsightsFailureMemo()
+        for n in older { memoOld.record(note: n.id, hash: n.hash, identity: id, error: InsightsProviderError.refused("x"), now: now) }
+        XCTAssertEqual(memoOld.failed(inputs: older, snapshot: snapshot, language: nil, identity: id).count, 2, "an old hash covers nothing")
         let bare = InsightsStore(vault: vault).snapshot(notes: [])
         XCTAssertEqual(Set(memo.failed(inputs: ins, snapshot: bare, language: nil, identity: id).map(\.note)), [covered, missing])
     }

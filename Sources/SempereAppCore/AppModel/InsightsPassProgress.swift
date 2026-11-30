@@ -8,7 +8,11 @@ public struct InsightsPassProgress: Equatable, Sendable {
     /// device whose model can write them, and the bar must still reach its end.
     public var total: Int { max(done, planned - skipped) }
     private let planned: Int
-    private var skipped = 0
+    /// Notes left to other devices (the language skips) and notes that failed (their failures are the pass's, listed at its
+    /// end): both leave the total, each counted on its own so one never hides the other.
+    private var languageSkipped = 0
+    private var failedSkipped = 0
+    private var skipped: Int { languageSkipped + failedSkipped }
     /// Notes processed so far; never more than `total`.
     public private(set) var done = 0
     /// When the pass began.
@@ -43,7 +47,13 @@ public struct InsightsPassProgress: Equatable, Sendable {
     /// shrinks by that many, so the bar finishes. The count is the whole pass's so far (the latest run's report counts them
     /// again each run), never more than the notes not yet done.
     public mutating func skip(_ count: Int) {
-        skipped = max(skipped, min(max(0, count), planned - done))
+        languageSkipped = max(languageSkipped, min(max(0, count), planned - done - failedSkipped))
+    }
+
+    /// `count` notes of the pass failed so far (the whole pass's count, never more than the notes not yet done): they leave
+    /// the total as the language skips do, so the bar ends full, and the estimate only counts notes still to make.
+    public mutating func failed(_ count: Int) {
+        failedSkipped = max(failedSkipped, min(max(0, count), planned - done - languageSkipped))
     }
 
     /// Done over total, 0...1 (0 when there is nothing to process).

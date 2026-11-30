@@ -2552,8 +2552,10 @@ Every command takes `--json`, the access options and `--no-cache`.
   write this device's record and the notebook and tag summaries that are due (each at most once a day; one whose
   model call failed or left nothing after the fact check waits a day, 30 days when refused, in the same memo; skipped
   while the latest from any device is current). The
-  JSON report counts what waits: `backedOff` (with `backedOffReason`, the first error), `waitingToSettle` and
-  `waitingOpen`. A note whose generation failed is
+  JSON report counts what waits: `backedOff` (transient failures only, with `backedOffReason`, the first error),
+  `heldPermanent` (notes the model refused or that are too long for it: held until their text changes, not in
+  `backedOff`), `waitingToSettle` and `waitingOpen`; `failureKinds` maps each failed note's id to `guardrail`,
+  `contextTooLong` or `transient`. A note whose generation failed is
   not asked again for a day, unless its text or the model changes or with `--force`; a note the model refused (its guardrail)
   or that does not fit its context window is never asked again for that text (design D31), and a failure never ends a run:
   every other note is still done (this machine's memo, sealed under the vault's key, `$XDG_STATE_HOME/sempere/insights/<vault id>-failures`, deleted when Note Insights is turned off on this machine (`insights purge`, `settings set insights.enabled false`), or at the next `insights update` after it is turned off elsewhere). `--limit` caps model calls;

@@ -76,7 +76,17 @@ enum InsightsText {
         switch o {
         case .modelUnavailable(let a): return modelReason(a)
         case .failed(let count, let kind):
-            return String(localized: "\(count) notes could not be summarized: \(failure(kind))", comment: "Note Insights pass outcome; %@ is why the first one failed")
+            switch kind {
+            case .guardrail:
+                return String(localized: "\(count) notes were declined by the on-device model. See the list below.",
+                              comment: "Note Insights pass outcome: notes refused by the model's safety filter")
+            case .contextTooLong:
+                return String(localized: "\(count) notes are too long for the on-device model. See the list below.",
+                              comment: "Note Insights pass outcome: notes that do not fit the model")
+            case .transient:
+                return String(localized: "\(count) notes could not be summarized this time. Process Now tries them again.",
+                              comment: "Note Insights pass outcome: temporary failures")
+            }
         case .heldPermanent(let count):
             return String(localized: "\(count) notes could not be summarized and are not asked again unless they change. See the list below to try them again.",
                           comment: "Note Insights pass outcome")
