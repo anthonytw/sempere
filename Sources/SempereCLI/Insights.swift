@@ -278,9 +278,9 @@ struct InsightsStatus: ParsableCommand {
              d.compatibility ?? "", InsightsCLI.ms(d.lastSeen)]
         }
         if !rows.isEmpty { print(Format.table(rows)) }
-        if !s.failedNotes.isEmpty {
-            print("\(s.failedNotes.count) note(s) could not be summarized on this device (`sempere insights update --force --note ID` tries again):")
-            for f in s.failedNotes {
+        if let failed = s.failedNotes, !failed.isEmpty {
+            print("\(failed.count) note(s) could not be summarized on this device (`sempere insights update --force --note ID` tries again):")
+            for f in failed {
                 print("  \(InsightsCLI.shortId(f.note))  \(f.title.isEmpty ? "(untitled)" : f.title)  \(f.kind)"
                       + (f.permanent ? " (until its text changes)" : " (retried after a day)") + (f.reason.map { ": \($0)" } ?? ""))
             }

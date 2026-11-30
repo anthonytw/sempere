@@ -295,7 +295,7 @@ public struct InsightsReader: Sendable {
         public var ignoredFiles: Int
         /// Notes this device could not summarize for their current text (its failure memo, D31); `InsightsReader` leaves it
         /// empty, the callers with a memo fill it.
-        public var failedNotes: [FailedNote] = []
+        public var failedNotes: [FailedNote]? = nil
     }
 
     /// A note this device could not summarize, and why (kind: `guardrail`, `contextTooLong`, `transient`).
