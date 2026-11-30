@@ -65,6 +65,8 @@ public final class FakeModelProvider: ModelProvider, @unchecked Sendable {
     }
 
     public func extract(_ text: String, language: String?) async throws -> ModelExtraction {
+        // As Apple's model: a call in a language it does not support is refused (`unsupportedLanguageOrLocale`).
+        if let language, !supports(language: language) { throw InsightsProviderError.unsupportedLanguage(language) }
         try begin("extract", tokens: InsightsChunker.tokens(text))
         let s = lock.withLock { script }
         let first = InsightsChunker.sentences(text).prefix(2).joined(separator: " ")

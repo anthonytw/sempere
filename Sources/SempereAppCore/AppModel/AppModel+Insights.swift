@@ -72,6 +72,20 @@ public enum InsightsProblem: Equatable, Sendable {
     case readOnly
     /// A write failed (the error's words).
     case failed(String)
+    /// The vault's settings file cannot be read here (it needs a newer Sempere, does not open under this device's key, or
+    /// is damaged): whether Note Insights is on is not known, and what the screen shows is what it showed before. The
+    /// error's words.
+    case settingsUnreadable(String)
+}
+
+/// Why Settings' Note Insights switch cannot be used now (always said beside it: a switch that does nothing says why).
+public enum InsightsSwitchBlock: Equatable, Sendable {
+    /// No vault is unlocked.
+    case locked
+    /// This device is not on the vault's current device list (its words are the unlisted notice's).
+    case unlisted
+    /// The vault is read-only on this device (a newer format, the recovery key, a device list that does not check).
+    case readOnly
 }
 
 /// Why "Regenerate" made no topic summary (worded by the app).
@@ -383,18 +397,27 @@ extension AppModelCore {
         let me = vault.writerDevice
         let maxNotes = insightsServices.maxGraphNotes
         let unchanged = insightsIndex.signature == signature && insights.status != nil
-        let result = await Self.insightsOffMain { () -> (InsightsSettings, Vault.InsightsMode, InsightsReader.Status?, InsightsIndex?) in
-            let settings = InsightsSettings.read(vault, type: type)
-            let mode = vault.insightsMode()
-            guard mode == .on else { return (settings, mode, nil, InsightsIndex()) }
+        let result = await Self.insightsOffMain { () -> (InsightsSettings, Vault.InsightsMode, InsightsReader.Status?, InsightsIndex?, (any Error)?) in
+            // One read of the settings file for the settings and the mode. A file that cannot be read is no "off": it is
+            // reported, and what the screen showed stays (a failed read never turns Note Insights off by itself).
+            let file: SharedSettings?
+            do { file = vault.canRead ? try vault.readSharedSettings() : nil } catch { return (InsightsSettings(), .unset, nil, nil, error) }
+            let settings = InsightsSettings(file, type: type)
+            let mode = Vault.insightsMode(of: file)
+            guard mode == .on else { return (settings, mode, nil, InsightsIndex(), nil) }
             let inputs = InsightsNotes.inputs(vault, summaries: summaries)
             let reader = InsightsReader(vault: vault, snapshot: InsightsStore(vault: vault).snapshot(), settings: settings)
             let status = reader.status(inputs: inputs, me: me, embedder: embedder)
-            guard !unchanged else { return (settings, mode, status, nil) }
+            guard !unchanged else { return (settings, mode, status, nil, nil) }
             return (settings, mode, status, Self.buildInsightsIndex(reader: reader, inputs: inputs, me: me, embedder: embedder,
-                                                                   maxNotes: maxNotes, signature: signature))
+                                                                   maxNotes: maxNotes, signature: signature), nil)
         }
         guard generation == gen else { return }
+        if let error = result.4 {
+            insights.problem = .settingsUnreadable(services.describeError(error))
+            return
+        }
+        if case .settingsUnreadable? = insights.problem { insights.problem = nil }
         let turnedOn = insights.mode != .on && result.1 == .on
         insights.settings = result.0
         insights.mode = result.1
@@ -651,6 +674,13 @@ extension AppModelCore {
     }
 
     // MARK: Passes
+
+    /// Why the Note Insights switch cannot be changed here now; nil when it can. Every refusal has a reason the screen words.
+    public var insightsSwitchBlock: InsightsSwitchBlock? {
+        guard phase == .unlocked else { return .locked }
+        if unlistedNotice != nil { return .unlisted }
+        return isVaultReadOnly ? .readOnly : nil
+    }
 
     /// This device has work it may do (D21: any capable device does): it can make summaries or it embeds.
     public var insightsHasRole: Bool {

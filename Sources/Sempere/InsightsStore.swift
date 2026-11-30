@@ -95,7 +95,12 @@ extension Vault {
 
     public func insightsMode() -> InsightsMode {
         guard canRead, let s = (try? readSharedSettings()) ?? nil else { return .unset }
-        switch s.value(SettingSlotKey("insights.enabled")) {
+        return Self.insightsMode(of: s)
+    }
+
+    /// The mode `settings` say (nil: no file: unset).
+    public static func insightsMode(of settings: SharedSettings?) -> InsightsMode {
+        switch settings?.value(SettingSlotKey("insights.enabled")) {
         case .bool(true)?: return .on
         case .bool(false)?: return .off
         default: return .unset

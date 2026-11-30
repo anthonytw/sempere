@@ -152,6 +152,10 @@ public struct InsightsUpdateReport: Hashable, Sendable, Codable {
     /// Notes this device would summarize but for the 10-minute settle time, or being open in an editor here.
     public var waitingToSettle = 0
     public var waitingOpen = 0
+    /// Notes this device left to another device because its model cannot write their language (or the insight language
+    /// set): by primary language tag, with how many. Not failures: nothing is remembered, and a device whose model has the
+    /// language makes them (design 1.2 D22).
+    public var unsupportedLanguages: [String: Int] = [:]
     public var dryRun = false
     /// The run was cancelled (the app's background time ran out): what was made so far is saved, nothing after the
     /// notes ran (titles, the map, the record, topics).
@@ -172,6 +176,9 @@ public enum InsightsPassOutcome: Hashable, Sendable {
     case waitingToSettle(Int)
     /// Notes wait because they are open in an editor here.
     case noteOpen(Int)
+    /// This device's model cannot write the language of some notes (or the insight language set): another device whose
+    /// model has it makes them. The languages (primary tags), sorted.
+    case languageUnsupported([String])
     /// Every note with text is summarized (here or on another device).
     case nothingToDo
     /// The pass could not start (the app's early checks, a forced pass only): the vault is read-only here.
@@ -191,6 +198,7 @@ public enum InsightsPassOutcome: Hashable, Sendable {
         var failures: [String: String] = [:]
         for r in reports { failures.merge(r.failures.filter { UUID(uuidString: $0.key) != nil }) { a, _ in a } }
         if let first = failures.keys.sorted().first, let why = failures[first] { return .failed(count: failures.count, reason: why) }
+        if !last.unsupportedLanguages.isEmpty { return .languageUnsupported(last.unsupportedLanguages.keys.sorted()) }
         if last.backedOff > 0 { return .backedOff(count: last.backedOff, reason: last.backedOffReason) }
         if last.waitingToSettle > 0 { return .waitingToSettle(last.waitingToSettle) }
         if last.waitingOpen > 0 { return .noteOpen(last.waitingOpen) }
@@ -305,6 +313,12 @@ public struct InsightsUpdater: Sendable {
             switch item {
             case .generate(let id):
                 guard let note = byId[id], let model = usable else { continue }
+                // A model that cannot write the note's language (or the insight language set) leaves the note to a device
+                // whose model can: not a failure, nothing remembered (design 1.2 D22).
+                if let lang = Self.unsupportedLanguage(model, note: note.language, output: settings.language) {
+                    report.unsupportedLanguages[lang, default: 0] += 1
+                    continue
+                }
                 if let limit = o.limit, generations >= limit { continue }
                 generations += 1
                 if o.dryRun && o.planOnly { report.generated.append(id.uuidString.lowercased()); continue }
@@ -320,6 +334,10 @@ public struct InsightsUpdater: Sendable {
                     pending[id] = f
                     report.generated.append(id.uuidString.lowercased())
                     memo.clear(note: id)
+                } catch InsightsProviderError.unsupportedLanguage {
+                    // The model refused the language after all (it said it supported it): the same as above.
+                    generations -= 1
+                    report.unsupportedLanguages[InsightsLanguage.primary(settings.language ?? note.language), default: 0] += 1
                 } catch {
                     // A cancellation is not the note's failure: no back-off, and the run stops.
                     if error is CancellationError || Task.isCancelled { generations -= 1; cancelled = true; break planLoop }
@@ -509,6 +527,13 @@ public struct InsightsUpdater: Sendable {
                                canaries: canaries.map { InsightsCanaries(set: Canaries.set, vectors: $0) }, mean: built.mean,
                                clusters: clusters, layout: built.positions.mapValues { ($0.x, $0.y) },
                                built: .init(notes: rel.count, hashes: MapBuilder.digest(pairs)))
+    }
+
+    /// The language `model` cannot write for a note in `note` with `output` set as the insight language (primary tag), nil
+    /// when it can both. The insight language is checked first: it is what the summary is finally written in.
+    static func unsupportedLanguage(_ model: any ModelProvider, note: String, output: String?) -> String? {
+        if let output, !model.supports(language: output) { return InsightsLanguage.primary(output) }
+        return model.supports(language: note) ? nil : InsightsLanguage.primary(note)
     }
 
     /// The language most live notes are in (the embedding's language), the fallback for none.

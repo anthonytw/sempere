@@ -5516,6 +5516,19 @@
         }
       }
     },
+    "Apple Intelligence on this device cannot write %@, so it leaves those notes to a device that can. Summaries made on other devices still show here." : {
+      "comment" : "Note Insights: the on-device model lacks a language; %@ is a list of language names, e.g. “Spanish and French”",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence no puede escribir en %@ en este dispositivo, así que deja esas notas a un dispositivo que sí pueda. Los resúmenes hechos en otros dispositivos se siguen mostrando aquí."
+          }
+        }
+      }
+    },
     "Apple Watch" : {
       "comment" : "Settings section header",
       "extractionState" : "manual",
@@ -15980,6 +15993,45 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ideas de notas"
+          }
+        }
+      }
+    },
+    "Note Insights cannot be changed here: the vault is read-only on this device." : {
+      "comment" : "Note Insights switch is unavailable: read-only vault",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideas de notas no se puede cambiar aquí: la bóveda es de solo lectura en este dispositivo."
+          }
+        }
+      }
+    },
+    "Note Insights cannot be changed here: this device is no longer on the vault's device list. See Settings ▸ Sync & Devices." : {
+      "comment" : "Note Insights switch is unavailable: this device was removed from the vault",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideas de notas no se puede cambiar aquí: este dispositivo ya no está en la lista de dispositivos de la bóveda. Consulta Ajustes ▸ Sincronización y dispositivos."
+          }
+        }
+      }
+    },
+    "Note Insights cannot read this vault's settings here, so it cannot tell whether it is on. Update Sempere on this device, or sync and try again. (%@)" : {
+      "comment" : "Note Insights settings problem; %@ is the error's words",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideas de notas no puede leer los ajustes de esta bóveda aquí, así que no puede saber si está activado. Actualiza Sempere en este dispositivo, o sincroniza e inténtalo de nuevo. (%@)"
           }
         }
       }
@@ -30567,6 +30619,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desbloquea antes la bóveda."
+          }
+        }
+      }
+    },
+    "Unlock the vault to change Note Insights." : {
+      "comment" : "Note Insights switch is unavailable: no vault unlocked",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloquea la bóveda para cambiar Ideas de notas."
           }
         }
       }
