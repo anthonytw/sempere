@@ -168,6 +168,21 @@ extension AppModelSuites {
             }
         }
 
+        /// The old entry goes first, then the approval; when the approval fails the old entry is already gone, and the error
+        /// says so (here the request's kind is one no vault takes, which only the approval refuses).
+        @Test func aFailedApprovalAfterTheReplacementSaysTheOldEntryIsGone() async throws {
+            let w = try await DeviceWorld.make(others: ["Phone"])
+            let model = try await w.model()
+            defer { model.close() }
+            model.ownerAuthenticator = ScriptedOwnerCheck(.pass)
+            let phone = try #require(w.others["Phone"]?.keys)
+            let old = try #require(model.vault?.manifest.devices.first { $0.id == phone.id })
+            let again = try DeviceKeys.generate().joinRequest(vaultId: try #require(model.vault?.vaultId), name: old.name, kind: "no-such-kind")
+            model.keepNearbyRequest(again)
+            await #expect(throws: DeviceJoinError.self) { _ = try await model.approveDevice(request: again, replacing: [phone.id]) }
+            #expect(model.vault?.manifest.devices.contains { $0.id == phone.id } == false, "the old entry is gone")
+        }
+
         /// A name proves nothing: with no notice, an approval replaces nothing unless the owner names the old entry
         /// (the toggle in Add Device); a stranger's request of the same name is then only a hint on the screen.
         @Test func aSameNamedDeviceIsReplacedOnlyWhenTheOwnerSaysSo() async throws {

@@ -160,6 +160,10 @@ public struct InsightsUpdateReport: Hashable, Sendable, Codable {
     /// set): by primary language tag, with how many. Not failures: nothing is remembered, and a device whose model has the
     /// language makes them (design 1.2 D22).
     public var unsupportedLanguages: [String: Int] = [:]
+    /// Of the notes this run set out to make (the plan a dry run counts), those the model refused by language after all
+    /// (counted in `unsupportedLanguages` too, unless another device already covers the note). Notes the language check
+    /// left out before the plan counted them are not here: they were never in the pass's total.
+    public var refusedMidPass = 0
     public var dryRun = false
     /// The run was cancelled (the app's background time ran out): what was made so far is saved, nothing after the
     /// notes ran (titles, the map, the record, topics).
@@ -319,8 +323,13 @@ public struct InsightsUpdater: Sendable {
                 guard let note = byId[id], let model = usable else { continue }
                 // A model that cannot write the note's language (or the insight language set) leaves the note to a device
                 // whose model can: not a failure, nothing remembered (design 1.2 D22).
+                // A note another device already summarized for its current text is not this device's to leave, whatever its model
+                // or OS (the summary shows here, `InsightsReader.show`): nothing is counted, nothing said.
+                let covered = (snapshot.notes[id] ?? [:]).contains { f in
+                    f.key != me && f.value.gen.map { $0.hash == note.hash && $0.outLang == settings.language } == true
+                }
                 if let lang = Self.unsupportedLanguage(model, note: note.language, output: settings.language) {
-                    report.unsupportedLanguages[lang, default: 0] += 1
+                    if !covered { report.unsupportedLanguages[lang, default: 0] += 1 }
                     continue
                 }
                 if let limit = o.limit, generations >= limit { continue }
@@ -344,7 +353,8 @@ public struct InsightsUpdater: Sendable {
                     // none is counted under "und" (undetermined), never under the fallback "en" it was sent as.
                     generations -= 1
                     let refused = settings.language.map(InsightsLanguage.primary) ?? (note.languageKnown ? InsightsLanguage.primary(note.language) : "und")
-                    report.unsupportedLanguages[refused, default: 0] += 1
+                    report.refusedMidPass += 1
+                    if !covered { report.unsupportedLanguages[refused, default: 0] += 1 }
                 } catch {
                     // A cancellation is not the note's failure: no back-off, and the run stops.
                     if error is CancellationError || Task.isCancelled { generations -= 1; cancelled = true; break planLoop }

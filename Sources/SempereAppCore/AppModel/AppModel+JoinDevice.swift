@@ -538,7 +538,7 @@ extension AppModelCore {
         } catch {
             // The old entries are gone already: say so, so the owner approves the request again.
             if !old.isEmpty, !(error is CancellationError) {
-                throw DeviceJoinError.replacedButNotApproved("\(error)")
+                throw DeviceJoinError.replacedButNotApproved(services.describeError(error))
             }
             throw error
         }
@@ -584,13 +584,6 @@ extension AppModelCore {
         let timer = Task { try? await Task.sleep(for: Self.leaveAnnouncementTimeout); sessions.forEach { $0.interruptRun() } }
         for run in runs { await run.value }
         timer.cancel()
-    }
-
-    /// Whether removing `location` takes the vault's last place on this device (no other sync target of it is left): only
-    /// then does the device leave the vault, and only then does it say so (`announceLeaving`).
-    public func removesLastPlace(of location: WebDAVLocation) -> Bool {
-        guard let vault = UUID(uuidString: location.vaultId) else { return false }
-        return syncStore.targets.targets(of: vault).allSatisfy { $0.id == location.id }
     }
 
     /// A listed device that looks like a join request (its name and kind), for Add Device's "already in this vault".

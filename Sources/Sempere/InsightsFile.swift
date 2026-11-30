@@ -183,6 +183,13 @@ public struct GenerationIdentity: Hashable, Sendable, Codable {
     /// Current for a reader that generates as `reader`: the same prompt revision and OS major (design §3.4, D10).
     public func isCurrent(for reader: GenerationIdentity) -> Bool { prompt == reader.prompt && osMajor == reader.osMajor }
 
+    /// Made under a lower OS major or an earlier prompt than `reader` runs: the only results shown as made with an older
+    /// model. One made under a newer OS or prompt is not older, though `isCurrent` (which decides what is regenerated,
+    /// D10) does not count it current either.
+    public func isOlder(than reader: GenerationIdentity) -> Bool {
+        prompt < reader.prompt || (Int(osMajor) ?? 0) < (Int(reader.osMajor) ?? 0)
+    }
+
     func check() throws {
         try InsightsValidate.short(model, "model"); try InsightsValidate.short(os, "os")
         guard (0...1_000_000).contains(prompt) else { throw InsightsFileError.invalid("prompt") }

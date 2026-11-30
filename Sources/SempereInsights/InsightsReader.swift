@@ -53,7 +53,7 @@ public struct InsightsReader: Sendable {
     /// The note's insights: `current` (its text's hash), `stale` (an older text or model), `missing` or `deleted`.
     public func show(_ note: InsightsNoteInput, reader: GenerationIdentity? = nil) -> Shown {
         let best = snapshot.bestGen(for: note.id, hash: note.hash, language: settings.language)
-        let staleModel = best.map { b in reader.map { !b.gen.identity.isCurrent(for: $0) } ?? false } ?? false
+        let staleModel = best.map { b in reader.map { b.gen.identity.isOlder(than: $0) } ?? false } ?? false
         let state = note.deleted ? "deleted" : best == nil ? "missing" : (best?.current == true && !staleModel ? "current" : "stale")
         let emb = snapshot.emb(for: note.id, key: snapshot.bestMap(rev: nil)?.map.key, hash: note.hash)?.emb
         return Shown(note: note.id.uuidString.lowercased(), title: note.title, state: state, summary: best?.gen.summary,

@@ -22,6 +22,8 @@ public final class FakeModelProvider: ModelProvider, @unchecked Sendable {
         public var overflowAbove: Int?
         /// Languages it does not support (BCP 47 primary tags).
         public var unsupportedLanguages: Set<String> = []
+        /// Languages `supports(language:)` claims but a call refuses (Apple's support check is a guess: the call is the authority).
+        public var refusedLanguages: Set<String> = []
         /// How many words of the transcript a title takes (a test makes two devices disagree by giving them different counts).
         public var titleWords = 4
         /// Answers questions (`answer`): given the question and the sources, what the model returns. Nil: the default,
@@ -66,7 +68,9 @@ public final class FakeModelProvider: ModelProvider, @unchecked Sendable {
 
     public func extract(_ text: String, language: String?) async throws -> ModelExtraction {
         // As Apple's model: a call in a language it does not support is refused (`unsupportedLanguageOrLocale`).
-        if let language, !supports(language: language) { throw InsightsProviderError.unsupportedLanguage(language) }
+        if let language, !supports(language: language) || lock.withLock({ script.refusedLanguages.contains(InsightsLanguage.primary(language)) }) {
+            throw InsightsProviderError.unsupportedLanguage(language)
+        }
         try begin("extract", tokens: InsightsChunker.tokens(text))
         let s = lock.withLock { script }
         let first = InsightsChunker.sentences(text).prefix(2).joined(separator: " ")

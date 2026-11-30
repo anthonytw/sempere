@@ -976,7 +976,7 @@ extension AppModelCore {
             guard generation == gen else { break }
             reports.append(report)
             insights.progress?.advance(by: report.generated.count)
-            insights.progress?.skip(report.unsupportedLanguages.values.reduce(0, +))
+            insights.progress?.skip(report.refusedMidPass)
             insights.lastReport = report
             insights.problem = nil
             // Read again once the pass pauses (each refresh reads every sidecar; not after every run of a long pass).

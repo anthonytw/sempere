@@ -176,10 +176,6 @@ struct WelcomeRemovalDialogs: ViewModifier {
     private func remove(_ removed: WebDAVLocation) {
         Task {
             await model.report {
-                // Home hears this device left only when this takes the vault's last place here.
-                if let id = UUID(uuidString: removed.vaultId), model.removesLastPlace(of: removed) {
-                    await model.announceLeaving(id, store: keys.store)
-                }
                 try await model.removeWebDAVLocation(removed.id, library: library)
                 // The same rule as Delete from This Device: this device's keys for it go too, unless another local
                 // copy opens with them.
