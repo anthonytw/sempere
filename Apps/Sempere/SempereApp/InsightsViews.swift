@@ -295,8 +295,10 @@ struct InsightsSettingsSection: View {
     @ViewBuilder private var statusSection: some View {
         Section("Status") {
             if let s = state.status {
+                let counts = InsightsCounts(status: s, mapNodes: model.insightsMap.isEmpty ? nil : model.insightsMap.nodes.count,
+                                            progress: state.progress)
                 LabeledContent("Processed") {
-                    Text("\(s.processed) of \(s.notes)", comment: "Note Insights: notes processed of all notes")
+                    Text("\(counts.processed) of \(counts.notes)", comment: "Note Insights: notes processed of all notes")
                 }
                 if s.stale > 0 {
                     LabeledContent("Out of date") { Text(s.stale, format: .number) }
@@ -306,10 +308,20 @@ struct InsightsSettingsSection: View {
                     LabeledContent("Made on") { Text(makers.joined(separator: ", ")) }
                 }
                 if let m = s.map {
-                    LabeledContent("Notes in the Map") { Text(m.notes, format: .number) }
+                    LabeledContent("Notes in the Map") { Text(counts.mapped, format: .number) }
                     LabeledContent("Groups") { Text(m.clusters, format: .number) }
+                    if counts.unmapped > 0 {
+                        Text("\(counts.unmapped) notes are not in the map yet. They join it as they are processed.",
+                             comment: "Note Insights status: notes with text that are not in the map yet; %lld is a count")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 } else {
                     LabeledContent("Map") { Text("Not built yet", comment: "Note Insights map") }
+                }
+                if counts.withoutText > 0 {
+                    Text("\(counts.withoutText) notes have no text, so they are not counted, processed or in the map.",
+                         comment: "Note Insights status: notes with no text; %lld is a count")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Text(InsightsText.compatibility(s.compatibility)).font(.footnote).foregroundStyle(.secondary)
             } else {
@@ -703,7 +715,7 @@ struct InsightsProgressView: View {
         VStack(alignment: .leading, spacing: 4) {
             ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
                 .accessibilityIdentifier("insights.progressBar")
-            Text("Notes: \(progress.done) of \(progress.total)", comment: "Note Insights: Process Now progress, notes done of notes to process [not-plural]")
+            Text("Notes: \(progress.shownDone) of \(progress.shownTotal)", comment: "Note Insights: Process Now progress, notes with a summary of all notes with text, the same numbers as Status > Processed [not-plural]")
                 .font(.footnote).foregroundStyle(.secondary)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let at = now()

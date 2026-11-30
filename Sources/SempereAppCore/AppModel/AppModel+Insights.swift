@@ -927,7 +927,10 @@ extension AppModelCore {
                                           app: services.appName)
             if let counted = try? await counter.run(d, notes: inputs), generation == gen, !Task.isCancelled,
                !counted.generated.isEmpty {
-                insights.progress = InsightsPassProgress(total: counted.generated.count, started: started)
+                // The screen counts what Status counts (notes with text); this pass's own work drives the bar and the time left.
+                let status = insights.status
+                insights.progress = InsightsPassProgress(total: counted.generated.count, started: started,
+                                                         before: status?.processed ?? 0, population: status?.notes)
             }
         }
         while true {

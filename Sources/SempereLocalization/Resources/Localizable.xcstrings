@@ -1639,6 +1639,55 @@
         }
       }
     },
+    "%lld notes are not in the map yet. They join it as they are processed." : {
+      "comment" : "Note Insights status: notes with text that are not in the map yet; %lld is a count",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld note is not in the map yet. It joins the map when it is processed."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notes are not in the map yet. They join it as they are processed."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld de notas aún no están en el mapa. Se unen al procesarlas."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nota aún no está en el mapa. Se une al procesarla."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notas aún no están en el mapa. Se unen al procesarlas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes are open in an editor and are processed once closed." : {
       "comment" : "Note Insights pass outcome",
       "extractionState" : "manual",
@@ -2024,6 +2073,55 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld notas con error:"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes have no text, so they are not counted, processed or in the map." : {
+      "comment" : "Note Insights status: notes with no text; %lld is a count",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld note has no text, so it is not counted, processed or in the map."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notes have no text, so they are not counted, processed or in the map."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld de notas no tienen texto, así que no se cuentan, procesan ni aparecen en el mapa."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nota no tiene texto, así que no se cuenta, procesa ni aparece en el mapa."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld notas no tienen texto, así que no se cuentan, procesan ni aparecen en el mapa."
                 }
               }
             }
@@ -16355,7 +16453,7 @@
       }
     },
     "Notes: %lld of %lld" : {
-      "comment" : "Note Insights, Process Now progress, notes done of notes to process [not-plural]",
+      "comment" : "Note Insights, Process Now progress, notes with a summary of all notes with text, the same numbers as Status > Processed [not-plural]",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {

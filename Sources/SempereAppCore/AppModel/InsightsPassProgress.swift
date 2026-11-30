@@ -10,14 +10,26 @@ public struct InsightsPassProgress: Equatable, Sendable {
     public private(set) var done = 0
     /// When the pass began.
     public let started: Date
+    /// Notes that already had a summary when the pass began, and every note the Status section counts (notes with text).
+    /// The screen says "Notes: <before + done> of <population>", the same two numbers as Status > Processed, so the
+    /// counts cannot disagree; `total` and `done` stay the pass's own work (the bar and the time left).
+    public let before: Int
+    public let population: Int
 
     /// The estimate waits for this many notes: fewer say too little about the rate.
     public static let notesBeforeEstimate = 3
 
-    public init(total: Int, started: Date) {
+    public init(total: Int, started: Date, before: Int = 0, population: Int? = nil) {
         self.total = max(0, total)
         self.started = started
+        self.before = max(0, before)
+        self.population = max(population ?? total, self.before + self.total)
     }
+
+    /// Notes with a summary now: the ones from before the pass plus this pass's.
+    public var shownDone: Int { before + done }
+    /// Notes the screen counts: all notes with text (never less than what is done or to do).
+    public var shownTotal: Int { population }
 
     /// `count` more notes are processed (never past `total`, never backwards).
     public mutating func advance(by count: Int) {
