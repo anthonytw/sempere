@@ -4,8 +4,8 @@ End-to-end-encrypted handwriting notes for iPad, iPhone and Mac, a command-line 
 macOS and Linux, and a read-only web viewer.
 
 **[Get it on the App Store](https://apps.apple.com/us/app/sempere/id6819333304)** (free; iPad,
-iPhone and Mac) · [Website](https://sempere.anthonywertz.com) ·
-[Live demo](https://sempere.anthonywertz.com/demo/)
+iPhone and Mac) · [Website](https://sempere.tonno.org) ·
+[Live demo](https://sempere.tonno.org/demo/)
 
 - **Keys you hold.** Every note is an [age](https://age-encryption.org) file encrypted
   to post-quantum hybrid (ML-KEM-768 + X25519) keys. Each device's key is made on that
@@ -39,7 +39,7 @@ The CLI bundles the Noto fonts (SIL Open Font License 1.1,
   has a universal macOS archive and Linux archives for x86_64 and aarch64, with `SHA256SUMS` and build
   provenance. From 1.0.1 the Linux binary is fully static and runs on any distribution of its
   architecture (1.0.0's needed glibc 2.38+, libcurl and `libxml2.so.2`). Step-by-step
-  instructions: [Install Sempere](https://sempere.anthonywertz.com/docs/start/install/).
+  instructions: [Install Sempere](https://sempere.tonno.org/docs/start/install/).
 
 ## Build
 
